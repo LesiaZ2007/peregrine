@@ -166,14 +166,17 @@ describe('search', () => {
     expect(f.hoursThere).toBe(45);
   });
 
-  it('estimates flights where no live fare exists, and labels them', () => {
-    const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one }), { today: TODAY });
-    const f = r.trips[0]?.options.find((o) => o.mode === 'flight');
+  it('gives flights with no live fare no price, and never picks them as best', () => {
+    const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one, maxLegHours: 40 }), { today: TODAY });
+    const t = r.trips[0];
+    const f = t?.options.find((o) => o.mode === 'flight');
     expect(f).toBeTruthy();
-    expect(f!.source).toBe('estimate');
-    expect(f!.priceHigh).toBeGreaterThan(f!.price);
+    expect(f!.noFare).toBe(true);
+    expect(f!.price).toBe(0);
+    expect(t.best.noFare).toBeFalsy();
+    expect(t.options[t.options.length - 1]).toBe(f);
+    expect(t.total).toBe(t.best.price + (t.best.extraEst ?? 0) + t.stayCost);
     expect(f!.links.some((l) => l.label.startsWith('Book on'))).toBe(false);
-    expect(f!.links.some((l) => l.label === 'Google Flights')).toBe(true);
   });
 
   it('prefers a live fare over an estimate', () => {

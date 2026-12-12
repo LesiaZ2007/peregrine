@@ -1,7 +1,8 @@
 // The search engine. Pure: live fares are passed in, so it runs the same in tests.
-// Flights are ONLY ever real fares. Ground modes start as estimates and get swapped for
-// real fares (e.g. FlixBus) when a provider has them.
-import { budgetAirlines, flightHint, likelyCheapFare, typicalLowFare } from './airlines';
+// Flights are ONLY ever real fares. When no live fare exists, the flight option has no price
+// at all ("No live fare" plus search links) and is left out of totals and price sorting.
+// Ground modes start as estimates and get swapped for real fares (e.g. FlixBus) when a provider has them.
+import { flightHint } from './airlines';
 import { airport, matchPlace, nearestAirports } from './catalog';
 import { sureness } from './confidence';
 import { costTotal, stayCosts } from './costs';
@@ -89,12 +90,14 @@ function interestOf(d: Destination, spec: SearchSpec, month: number): { score: n
 function effort(o: Option, spec: SearchSpec): number {
   const w = spec.weights;
   const perHour = 3 + 18 * (w.time / Math.max(0.1, w.price + w.time));
-  // real prices are worth a small edge over guesses
-  // real prices get a small edge; guessed flight fares carry an uncertainty penalty
-  // ("other airlines" beside a live fare gets only a nudge: missing a cheaper flight costs more than a slight overestimate)
-  const doubt = o.mode === 'flight' && o.source === 'estimate' ? (o.alsoLive ? 4 : 12 + o.price * 0.12) : 0;
-  return o.price + (o.extraEst ?? 0) + (o.outMin / 60) * perHour * 2 + o.transfers * 4 * (0.5 + w.comfort) - (o.source === 'live' ? 3 : 0) + doubt;
+  // options without a price can never be the best one
+  if (o.noFare) return NO_FARE_EFFORT;
+  // real prices get a small edge over guesses
+  return o.price + (o.extraEst ?? 0) + (o.outMin / 60) * perHour * 2 + o.transfers * 4 * (0.5 + w.comfort) - (o.source === 'live' ? 3 : 0);
 }
+
+/** sorts priceless options after every priced one (finite so sort comparisons stay valid) */
+const NO_FARE_EFFORT = 1e9;
 
 const MODE_WORD: Record<Mode, string> = { flight: 'air', train: 'train', bus: 'coach', ferry: 'ferry', rideshare: 'rideshare', drive: 'car' };
 
@@ -105,7 +108,7 @@ function whyBlocked(o: Option, spec: SearchSpec): string | null {
   if (o.transfers > spec.maxTransfers) return `${o.transfers} changes (you allow ${spec.maxTransfers})`;
   if (!spec.overnight && o.overnight) return 'travels overnight';
   const price = o.price + (o.extraEst ?? 0);
-  if (spec.budgetTransport != null && price > spec.budgetTransport) return `${money(price - spec.budgetTransport, spec.currency)} over your travel budget`;
+  if (!o.noFare && spec.budgetTransport != null && price > spec.budgetTransport) return `${money(price - spec.budgetTransport, spec.currency)} over your travel budget`;
   // per-mode limits ("no more than 4 h on a coach"), checked leg by leg where legs are known
   const lim = spec.modeMaxHours ?? {};
   const parts: { mode: Mode; min: number }[] = o.legs?.length
@@ -152,8 +155,6 @@ function transfer(lat: number, lon: number, code: string | undefined, cc: string
 }
 
 function flightOption(f: FlightFare, leg: Leg, w: TripWindow, spec: SearchSpec): Option {
-  const est = f.source === 'Estimate';
-  const bag = spec.checkedBag ? 70 : 0;
   const air = f.airMin ?? Math.round((leg.km / 780) * 60 + 35);
   const times = f.outDep && f.inDep ? `out ${f.outDep.slice(11, 16)}, back ${f.inDep.slice(11, 16)}` : '';
   const toAir = f.toAirport ?? leg.toAir;
@@ -163,7 +164,7 @@ function flightOption(f: FlightFare, leg: Leg, w: TripWindow, spec: SearchSpec):
   const legs: Option['legs'] = before || after
     ? [
         ...(before ? [{ mode: before.mode, note: `${word(before.mode)} to ${f.from}, ${before.km} km, about ${Math.round(before.min / 6) / 10} h`, price: before.usd, source: 'estimate' as const, min: before.min }] : []),
-        { mode: 'flight' as const, note: `fly ${f.from} → ${toAir ?? leg.toName}`, price: Math.round(f.priceUsd + bag), source: est ? ('estimate' as const) : ('live' as const), min: air + (AIRPORT_BEFORE_H + AIRPORT_AFTER_H) * 60 },
+        { mode: 'flight' as const, note: `fly ${f.from} → ${toAir ?? leg.toName}`, price: Math.round(f.priceUsd), source: 'live' as const, min: air + (AIRPORT_BEFORE_H + AIRPORT_AFTER_H) * 60 },
         ...(after ? [{ mode: after.mode, note: `${word(after.mode)} from ${toAir} to ${leg.toName}, ${after.km} km, about ${Math.round(after.min / 6) / 10} h`, price: after.usd, source: 'estimate' as const, min: after.min }] : []),
       ]
     : undefined;
@@ -176,37 +177,38 @@ function flightOption(f: FlightFare, leg: Leg, w: TripWindow, spec: SearchSpec):
     outMin: air + (AIRPORT_BEFORE_H + AIRPORT_AFTER_H) * 60 + (before?.min ?? 0) + (after?.min ?? 0),
     transfers: f.stops,
     stops: f.stops,
-    price: Math.round(f.priceUsd + bag),
-    priceHigh: Math.round((f.priceHighUsd ?? f.priceUsd) + bag),
-    source: est ? 'estimate' : 'live',
+    price: Math.round(f.priceUsd),
+    priceHigh: Math.round(f.priceHighUsd ?? f.priceUsd),
+    source: 'live',
     overnight: false,
     carrier: f.carrier,
-    note: est
-      ? `no live fare for these dates; typical budget fare for ${Math.round(leg.km)} km${spec.checkedBag ? ', + about $70 for a checked bag' : ''}`
-      : [f.source, times, spec.checkedBag ? '+ about $70 for a checked bag' : 'hand luggage'].filter(Boolean).join(' · '),
+    note: [f.source, times, spec.checkedBag ? 'checked bag not included: fees vary, about $70 est.' : 'hand luggage'].filter(Boolean).join(' · '),
     hoursThere: Number.isFinite(groundHours(f, w, NaN)) ? Math.round(groundHours(f, w, NaN) - ((after?.min ?? 0) * 2) / 60) : undefined,
     path: airPath(leg, f.from, toAir),
-    links: est ? searchLinks : [{ label: f.source === 'Ryanair' ? 'Book on Ryanair' : 'Google Travel', url: f.link }, ...searchLinks],
+    links: [{ label: f.source === 'Ryanair' ? 'Book on Ryanair' : 'Google Travel', url: f.link }, ...searchLinks],
   };
 }
 
 /**
- * When no live source has a fare, estimate one from typical budget fares for the distance,
- * nudged up for late booking and Friday departures. Always shown as an estimate.
+ * No live source has a fare for this route and these dates. The option carries no price
+ * (price is 0 and must be ignored when noFare is set): it only points to where to look.
  */
-function estimatedFare(from: string, to: string, km: number, w: TripWindow, leadDays: number): FlightFare {
-  const { low, high } = typicalLowFare(km);
-  const lead = leadDays < 7 ? 1.5 : leadDays < 21 ? 1.15 : 1;
-  const dow = weekday(w.depart) === 5 ? 1.1 : 1;
-  const a = airport(to);
+function noFareOption(leg: Leg, w: TripWindow): Option {
+  const air = Math.round((leg.km / 780) * 60 + 35);
   return {
-    from, depart: w.depart, ret: w.ret, toAirport: to, name: a?.city ?? to, country: '', lat: a?.lat ?? 0, lon: a?.lon ?? 0,
-    priceUsd: Math.round((low + (high - low) * 0.4) * lead * dow),
-    priceHighUsd: Math.round(high * lead * dow),
-    stops: km > 3500 ? 1 : 0,
-    carrier: 'Budget airlines (estimate)',
-    link: '',
-    source: 'Estimate',
+    mode: 'flight',
+    outMin: air + (AIRPORT_BEFORE_H + AIRPORT_AFTER_H) * 60,
+    transfers: leg.km > 3500 ? 1 : 0,
+    stops: leg.km > 3500 ? 1 : 0,
+    price: 0,
+    priceHigh: 0,
+    noFare: true,
+    source: 'estimate',
+    overnight: false,
+    carrier: 'No live fare',
+    note: `No live fare for these dates. Check the links for ${w.depart} to ${w.ret}.`,
+    path: airPath(leg, leg.fromAir, leg.toAir),
+    links: linksFor('flight', { ...leg, fromAir: leg.fromAir, toAir: leg.toAir }),
   };
 }
 
@@ -277,7 +279,8 @@ export function settleTrip(t: Trip, spec: SearchSpec): boolean {
   const blocked = t.options.map((o) => ({ option: o, why: whyBlocked(o, spec) })).filter((b): b is { option: Option; why: string } => b.why !== null);
   t.blocked = [...(t.blocked ?? []).filter((b) => !t.options.includes(b.option)), ...blocked];
   t.options = t.options.filter((o) => keepOption(o, spec));
-  if (!t.options.length) return false;
+  // a trip needs at least one option with a price; priceless ones sort last and are listed only as pointers
+  if (!t.options.some((o) => !o.noFare)) return false;
   t.options.sort((a, b) => effort(a, spec) - effort(b, spec));
   const best = t.options[0];
   // a night journey doubles as a bed, so it costs fewer hours on the ground
@@ -404,37 +407,19 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
         const fare = fareBy.get(dest.id)?.get(w.depart);
         // only use a fare that leaves from this home base's airports
         const fareHere = fare && (fromAirs.includes(fare.from) || haversine(o.lat, o.lon, airport(fare.from)?.lat ?? 0, airport(fare.from)?.lon ?? 0) <= spec.airportRadiusKm) ? fare : undefined;
-        const lead = daysBetween(today, w.depart);
-        // no live fare (Ryanair doesn't fly everywhere): estimate one so flying still shows up
-        const flightFare = fareHere ?? (
-          spec.modes.flight && fromAirs[0] && dest.airports[0] && fromAirs[0] !== dest.airports[0] &&
+        // no live fare (Ryanair doesn't fly everywhere): still list flying, but without a price
+        const flightPossible = spec.modes.flight && fromAirs[0] && dest.airports[0] && fromAirs[0] !== dest.airports[0] &&
           // short hops rarely have flights; water in the way is the exception
           (km >= 450 || (km > 150 && originLand !== dest.land)) &&
-          (airport(fromAirs[0])?.size ?? 0) >= 1 && (airport(dest.airports[0])?.size ?? 1) >= 1
-            ? estimatedFare(fromAirs[0], dest.airports[0], km, w, lead)
-            : undefined
-        );
+          (airport(fromAirs[0])?.size ?? 0) >= 1 && (airport(dest.airports[0])?.size ?? 1) >= 1;
+        const flightFare = fareHere;
         if (flightFare && spec.modes.flight) {
           // airport across the water (e.g. Split's airport for Hvar): it's fly + ferry, not fly + coach
           const gate = gatewayFor(flightFare.toAirport, dest);
           const ff = gate ? flyFerryOption(flightFare, gate, dest, leg, w, spec) : null;
           options.unshift(ff ?? flightOption(flightFare, leg, w, spec));
-          // a live fare (often Ryanair) isn't the whole market: if a typical cheap fare on this distance
-          // is clearly lower, show "other airlines, likely from …" so the trip doesn't look pricier than it is
-          if (fareHere && !ff) {
-            const likely = Math.round(likelyCheapFare(km) * (lead < 7 ? 1.4 : lead < 21 ? 1.1 : 1));
-            if (fareHere.priceUsd - likely >= 28) {
-              const carrierWord = fareHere.carrier.split(' ')[0];
-              const names = budgetAirlines(o.cc, dest.cc, carrierWord);
-              const guess = flightOption({ ...estimatedFare(fareHere.from, fareHere.toAirport ?? dest.airports[0], km, w, lead), priceUsd: likely, priceHighUsd: Math.round(fareHere.priceUsd) }, leg, w, spec);
-              options.splice(1, 0, {
-                ...guess,
-                alsoLive: true,
-                carrier: names.length ? `Other airlines: ${names.slice(0, 4).join(', ')}` : 'Other airlines',
-                note: `${carrierWord}'s fare is ${money(fareHere.priceUsd, spec.currency)}; other airlines on this distance often go for about ${money(likely, spec.currency)}. Check before you book.`,
-              });
-            }
-          }
+        } else if (flightPossible) {
+          options.push(noFareOption(leg, w));
         }
         // islands: fly to a nearby mainland gateway with a real fare, then the ferry
         if (spec.modes.flight && spec.modes.ferry && !flightFare && dest.land !== originLand) {
@@ -443,9 +428,7 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
             if (g.land === dest.land || !g.airports.length || ferryHours(g.land, dest.land) === null) continue;
             if (haversine(g.lat, g.lon, dest.lat, dest.lon) > 300) continue;
             const live = fareBy.get(g.id)?.get(w.depart);
-            const gf = live && fromAirs.includes(live.from)
-              ? live
-              : fromAirs[0] && fromAirs[0] !== g.airports[0] ? estimatedFare(fromAirs[0], g.airports[0], haversine(o.lat, o.lon, g.lat, g.lon), w, lead) : undefined;
+            const gf = live && fromAirs.includes(live.from) ? live : undefined;
             if (!gf) continue;
             const ff = flyFerryOption(gf, g, dest, leg, w, spec);
             if (ff && (!bestFF || ff.price + (ff.extraEst ?? 0) < bestFF.price + (bestFF.extraEst ?? 0))) bestFF = ff;
@@ -475,8 +458,8 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
           alts.push({
             window: w, mode: t.best.mode, price: t.best.price, total: t.total, source: t.best.source,
             ways: [
-              ...t.options.map((o) => ({ chain: chainOf(o), price: o.price + (o.extraEst ?? 0), outMin: o.outMin, source: o.source, ok: true })),
-              ...(t.blocked ?? []).map((b) => ({ chain: chainOf(b.option), price: b.option.price + (b.option.extraEst ?? 0), outMin: b.option.outMin, source: b.option.source, ok: false })),
+              ...t.options.filter((o) => !o.noFare).map((o) => ({ chain: chainOf(o), price: o.price + (o.extraEst ?? 0), outMin: o.outMin, source: o.source, ok: true })),
+              ...(t.blocked ?? []).filter((b) => !b.option.noFare).map((b) => ({ chain: chainOf(b.option), price: b.option.price + (b.option.extraEst ?? 0), outMin: b.option.outMin, source: b.option.source, ok: false })),
             ],
           });
         }

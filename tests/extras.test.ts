@@ -165,18 +165,12 @@ describe('coach operators and price confidence', () => {
     expect(t.options.filter((o) => o.mode === 'bus')).toHaveLength(1);
   });
 
-  it('suggests cheaper other airlines next to a pricey live fare, and uses it for the total', () => {
+  it('shows a pricey live fare as it is, with no guessed "other airlines" row', () => {
     const pricey = { from: 'MAD', depart: '2026-11-06', ret: '2026-11-08', toAirport: 'LIS', name: 'Lisbon', country: 'Portugal', lat: 38.77, lon: -9.13, priceUsd: 220, stops: 0, carrier: 'Ryanair FR1', link: 'x', source: 'Ryanair' as const };
     const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one, modes: { train: false, bus: false, rideshare: false, ferry: false, drive: false, flight: true } }), { today: TODAY, flights: [pricey] });
-    const t = r.trips[0];
-    const flights = t.options.filter((o) => o.mode === 'flight');
-    expect(flights.map((o) => o.source).sort()).toEqual(['estimate', 'live']);
-    const other = flights.find((o) => o.alsoLive)!;
-    expect(other.price).toBeLessThan(220);
-    expect(other.carrier).toMatch(/^Other airlines/);
-    expect(other.carrier).not.toMatch(/Ryanair/);
-    expect(t.best.alsoLive).toBe(true);
-    expect(other.sure?.level).toBe(3);
+    const flights = r.trips[0].options.filter((o) => o.mode === 'flight');
+    expect(flights.map((o) => o.source)).toEqual(['live']);
+    expect(flights[0].price).toBe(220);
   });
 
   it('rates how sure each price is', () => {
@@ -184,7 +178,7 @@ describe('coach operators and price confidence', () => {
     const live = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one }), { today: TODAY, flights: [fare] });
     expect(live.trips[0].options.find((o) => o.mode === 'flight')!.sure?.level).toBe(5);
     const guess = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one }), { today: TODAY });
-    expect(guess.trips[0].options.find((o) => o.mode === 'flight')!.sure?.level).toBe(2);
+    expect(guess.trips[0].options.find((o) => o.mode === 'flight')!.sure?.level).toBe(1);
     for (const o of guess.trips[0].options) expect(o.sure?.level).toBeGreaterThanOrEqual(1);
   });
 });

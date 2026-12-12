@@ -163,15 +163,16 @@ export interface Option {
   /** one-way door-to-door minutes */
   outMin: number;
   transfers: number;
+  /** return price in USD. Meaningless (0) when noFare is set: never show or add it. */
   price: number;
   priceHigh: number;
+  /** a flight with no live fare: no price at all, only a pointer to where to look */
+  noFare?: boolean;
   source: 'live' | 'estimate';
   overnight: boolean;
   carrier?: string;
   stops?: number;
   note?: string;
-  /** an "other airlines, likely from …" estimate shown beside a live fare */
-  alsoLive?: boolean;
   /** how much to trust the price: 1 rough guess … 5 real fare for your dates */
   sure?: { level: 1 | 2 | 3 | 4 | 5; why: string };
   /** waypoints [lon, lat] for drawing the journey (town → airport → airport → town …) */
@@ -261,8 +262,8 @@ export interface FlightFare {
   stops: number;
   carrier: string;
   link: string;
-  source: 'Ryanair' | 'Google Flights' | 'Estimate';
-  /** upper end of an estimated fare range */
+  source: 'Ryanair' | 'Google Flights';
+  /** upper end of a fare range, when known */
   priceHighUsd?: number;
   /** local "YYYY-MM-DDTHH:MM" times when known */
   outDep?: string;
