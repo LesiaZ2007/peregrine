@@ -80,7 +80,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
 
   const km = home ? Math.round(haversine(home.lat, home.lon, dest.lat, dest.lon)) : null;
   const typical = (o: Mode) => {
-    const xs = (t?.alts ?? []).flatMap((a) => a.ways ?? []).filter((w) => w.chain.length === 1 && w.chain[0] === o).map((w) => w.price).sort((x, y) => x - y);
+    const xs = (t?.alts ?? []).flatMap((a) => a.ways ?? []).filter((w) => w.chain.length === 1 && w.chain[0] === o && (o !== 'flight' || w.source === 'live')).map((w) => w.price).sort((x, y) => x - y);
     if (!xs.length) return null;
     return { low: xs[0], high: xs[xs.length - 1], n: xs.length };
   };
