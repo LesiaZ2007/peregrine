@@ -73,7 +73,12 @@ function cleanWhen(raw: unknown, today: string): When {
     if (a && b && b < a) throw new InputError(`${what} ends before it starts.`);
     if (a && b && daysBetween(a, b) > MAX_SPAN_DAYS) throw new InputError(`${what} is longer than a year.`);
   };
-  if (kind === 'window') check(out.from, out.to, 'The date range');
+  if (kind === 'window') {
+    // A saved range that has partly passed still searches from today on.
+    if (out.to && out.to < today) throw new InputError('The date range is over. Pick new dates.');
+    if (out.from && out.from < today) out.from = today;
+    check(out.from, out.to, 'The date range');
+  }
   if (kind === 'exact') check(out.depart, out.ret, 'The trip');
   return out;
 }

@@ -15,7 +15,8 @@ describe('input validation', () => {
   it('rejects impossible dates and bad ranges', () => {
     const w = (when: object) => () => cleanSpec({ origins: [origin], when: { kind: 'window', ...when } }, TODAY);
     expect(w({ from: '2026-02-31', to: '2026-12-01' })).toThrow(InputError);
-    expect(w({ from: '2026-10-01', to: '2026-12-01' })).toThrow(/past/);
+    expect(w({ from: '2026-10-01', to: '2026-10-20' })).toThrow(/over/);
+    expect(cleanSpec({ origins: [origin], when: { kind: 'window', from: '2026-10-01', to: '2026-12-01' } }, TODAY).when.from).toBe(TODAY);
     expect(w({ from: '2026-11-02', to: '2028-01-01' })).toThrow(InputError);
     expect(w({ from: '2026-12-05', to: '2026-12-01' })).toThrow(/before/);
     expect(w({ from: '2026-11-02', to: '2026-12-01' })).not.toThrow();
