@@ -5,6 +5,7 @@ import { FOOD_LABEL, rates, STAY_LABEL } from '@/lib/costs';
 import { hotelLinks } from '@/lib/links';
 import { bearingName, fmtCoord } from '@/lib/geo';
 import { duration, money } from '@/lib/money';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import type { Currency, SearchSpec, Trip } from '@/lib/types';
 import { LineBadge, MODE_LABEL, ModeChain, Sure } from './icons';
 import Photo from './Photo';
@@ -42,9 +43,9 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
     window.addEventListener('keydown', onKey);
-    ref.current?.focus();
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
+  useDialogFocus(ref);
 
   const fromAir = spec.origins.find((o) => o.label === t.originLabel)?.airports[0];
   const toAir = t.dest.airports[0];
@@ -77,7 +78,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
 
   return (
     <>
-      <div className="scrim" onClick={close} />
+      <button type="button" className="scrim" aria-label="Close" tabIndex={-1} onClick={close} />
       <aside className="sheet" role="dialog" aria-modal="true" aria-label={t.dest.name} tabIndex={-1} ref={ref}>
         <div className="sheet-bar">
           <b>{t.dest.name}</b>

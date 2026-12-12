@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_SPEC } from '@/lib/spec';
 import { K, useStored } from '@/lib/store';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import type { SearchSpec } from '@/lib/types';
 import MiniMarkdown from './MiniMarkdown';
 
@@ -23,6 +24,9 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(0);
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
+  // a floating dock, not a modal: focus goes in and comes back, but Tab is not trapped
+  useDialogFocus(box, { fallback: '.chat-fab', active: open, trap: false });
 
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, open, busy]);
 
@@ -68,14 +72,14 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
     );
   }
   return (
-    <section className="chat" aria-label="Trip assistant">
+    <section className="chat" aria-label="Trip assistant" tabIndex={-1} ref={box}>
       <header>
         <b>Ask Peregrine</b>
         <span className="muted">compares what’s on screen</span>
         <button className="btn small ghost" onClick={() => setMsgs([])} title="Clear the conversation">Clear</button>
         <button className="btn small" onClick={() => setOpen(false)}>Close</button>
       </header>
-      <div className="chat-log">
+      <div className="chat-log" role="log" aria-live="polite" aria-relevant="additions">
         {!msgs.length && (
           <div className="chat-empty">
             <p>Ask about your results, stars or compare list. For example:</p>
