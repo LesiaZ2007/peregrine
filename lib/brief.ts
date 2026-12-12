@@ -15,7 +15,7 @@ export function tripBrief(t: Trip, cur: Currency): string {
     `stay&food est. ${money(t.stayCost, cur)} (beds ${money(c.beds, cur)}, food ${money(c.food, cur)}, local ${money(c.local, cur)}, sights ${money(c.sights, cur)})`,
     `total ${money(t.total, cur)} pp`,
     `tags: ${t.dest.tags.join(', ') || 'none'}`,
-    t.flightHint ? `typical cheap flight ${money(t.flightHint.low, cur)}-${money(t.flightHint.high, cur)}${t.flightHint.cheaperLikely ? ' (listed fare looks high)' : ''}` : '',
+    t.flightHint ? `flights: ${t.flightHint.noRealFare ? 'no live fare found, so no flight price' : 'live fare shown above'}${t.flightHint.airlines.length ? `; other airlines to check: ${t.flightHint.airlines.join(', ')}` : ''}` : '',
     t.nearMiss?.length ? `JUST OUTSIDE settings: ${t.nearMiss.join('; ')}` : '',
     `score ${t.score}/100. ${t.dest.blurb}`,
   ].filter(Boolean).join(' | ');

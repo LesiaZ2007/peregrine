@@ -62,7 +62,7 @@ async function search(req: Request) {
         toName: t.dest.name, toLat: t.dest.lat, toLon: t.dest.lon,
         depart: t.window.depart, ret: t.window.ret, leaveAfter: spec.when.leaveAfter, backBy: spec.when.backBy,
         overnight: spec.overnight,
-      }),
+      }, until),
       until,
     );
     let failed = 0;

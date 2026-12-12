@@ -234,13 +234,8 @@ export interface Costs {
 }
 
 export interface FlightHint {
-  /** estimated typical low round-trip fare range on this distance, USD — guidance only */
-  low: number;
-  high: number;
   /** budget airlines that commonly fly from your country / to theirs */
   airlines: string[];
-  /** the listed real fare is above the typical low range, so shop around */
-  cheaperLikely: boolean;
   /** true when no real fare was found at all */
   noRealFare: boolean;
   links: Link[];

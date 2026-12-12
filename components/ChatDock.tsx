@@ -6,6 +6,9 @@ import { useDialogFocus } from '@/lib/useDialogFocus';
 import type { SearchSpec } from '@/lib/types';
 import MiniMarkdown from './MiniMarkdown';
 
+/** The server refuses messages longer than this. */
+const MAX_CONTENT = 4000;
+
 interface Msg { role: 'user' | 'assistant'; content: string; patch?: Partial<SearchSpec> | null; used?: string[] }
 const EMPTY: Msg[] = [];
 
@@ -23,6 +26,7 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(0);
+  const [notice, setNotice] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLElement>(null);
   // a floating dock, not a modal: focus goes in and comes back, but Tab is not trapped
@@ -33,6 +37,11 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
   async function ask(text: string) {
     const content = text.trim();
     if (!content || busy) return;
+    if (content.length > MAX_CONTENT) {
+      setNotice(`That message is ${content.length - MAX_CONTENT} characters too long. Please shorten it to ${MAX_CONTENT} or fewer.`);
+      return;
+    }
+    setNotice('');
     const next = [...msgs, { role: 'user' as const, content }].slice(-30);
     setMsgs(next);
     setQ('');
@@ -41,7 +50,8 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
       const send = () => fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ messages: next.map(({ role, content: c }) => ({ role, content: c })), context: context(), spec }),
+        body: JSON.stringify({ // long old answers (tables, charts) are cut so a long history never makes the server refuse a new turn
+        messages: next.map(({ role, content: c }) => ({ role, content: c.slice(0, MAX_CONTENT) })), context: context(), spec }),
       });
       let r = await send();
       let j = await r.json();
@@ -112,9 +122,10 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
         <div ref={end} />
       </div>
       <form className="chat-in" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
-        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Which is better value, Porto or Seville?" aria-label="Message" />
+        <input className="input" value={q} onChange={(e) => { setQ(e.target.value); if (notice) setNotice(''); }} placeholder="Which is better value, Porto or Seville?" aria-label="Message" />
         <button className="btn primary" disabled={busy || !q.trim()}>Send</button>
       </form>
+      {notice && <p className="chat-foot" role="alert">{notice}</p>}
       <p className="chat-foot muted">Answers come from an AI model (free Groq tier) reading your results. Check prices before booking.</p>
     </section>
   );

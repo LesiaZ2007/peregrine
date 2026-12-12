@@ -1,6 +1,7 @@
 'use client';
 // Tiny localStorage-backed stores. Everything personal stays on this device.
 import { useCallback, useSyncExternalStore } from 'react';
+import { migrateStored } from './migrate';
 import type { SearchSpec, Trip } from './types';
 
 const listeners = new Map<string, Set<() => void>>();
@@ -19,7 +20,7 @@ function read<T>(key: string, fallback: T): T {
   if (m && m.raw === raw) return m.val as T;
   let val: T = fallback;
   try {
-    if (raw != null) val = JSON.parse(raw) as T;
+    if (raw != null) val = migrateStored(key, JSON.parse(raw)) as T;
   } catch {
     // ignore bad data
   }

@@ -70,8 +70,7 @@ export default function CompareView() {
       cell: (t) =>
         t.flightHint ? (
           <span style={{ fontSize: '0.82rem' }}>
-            typical {m(t.flightHint.low)}–{m(t.flightHint.high).replace(/^\D/, '')} <span className="stamp est">guide</span>
-            {t.flightHint.cheaperLikely && <div className="hint-chip" style={{ marginTop: 4 }}>listed fare looks high</div>}
+            {t.flightHint.noRealFare ? 'no live fare' : 'live fare listed'}{t.flightHint.airlines.length > 0 && <div className="muted">also check {t.flightHint.airlines.slice(0, 3).join(', ')}</div>}
           </span>
         ) : <span className="muted">—</span>,
     },

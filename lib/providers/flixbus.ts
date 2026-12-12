@@ -1,4 +1,5 @@
 // Real FlixBus coach fares from the public search API the FlixBus site uses. Free, no key.
+import { within } from './signal';
 import 'server-only';
 import { haversine } from '../geo';
 
@@ -19,13 +20,13 @@ export interface Ride {
 interface CityHit { id: string; name: string; location: { lat: number; lon: number }; is_flixbus_city: boolean }
 
 /** FlixBus city id for a place, matched by name and checked against coordinates. */
-export async function cityId(name: string, lat: number, lon: number): Promise<string | null> {
+export async function cityId(name: string, lat: number, lon: number, until = Infinity): Promise<string | null> {
   const key = `${name}|${lat.toFixed(2)}|${lon.toFixed(2)}`;
   if (cityCache.has(key)) return cityCache.get(key)!;
   // parallel lookups of the same city (e.g. the home base) share one request
   let p = cityPending.get(key);
   if (!p) {
-    p = lookupCity(key, name, lat, lon).finally(() => cityPending.delete(key));
+    p = lookupCity(key, name, lat, lon, until).finally(() => cityPending.delete(key));
     cityPending.set(key, p);
   }
   return p;
@@ -33,10 +34,10 @@ export async function cityId(name: string, lat: number, lon: number): Promise<st
 
 const cityPending = new Map<string, Promise<string | null>>();
 
-async function lookupCity(key: string, name: string, lat: number, lon: number): Promise<string | null> {
+async function lookupCity(key: string, name: string, lat: number, lon: number, until: number): Promise<string | null> {
   const clean = name.replace(/\s*\(.*\)\s*/g, '').trim();
   const res = await fetch(`${API}/search/autocomplete/cities?q=${encodeURIComponent(clean)}&lang=en&flixbus_cities_only=false`, {
-    headers: HEADERS, signal: AbortSignal.timeout(10_000), cache: 'no-store',
+    headers: HEADERS, signal: within(10_000, until), cache: 'no-store',
   });
   if (!res.ok) throw new Error(`FlixBus ${res.status}`);
   const hits = (await res.json()) as CityHit[];
@@ -57,7 +58,7 @@ interface SearchRaw {
   }> }[];
 }
 
-export async function rides(fromId: string, toId: string, date: string): Promise<Ride[]> {
+export async function rides(fromId: string, toId: string, date: string, until = Infinity): Promise<Ride[]> {
   const [y, m, d] = date.split('-');
   const q = new URLSearchParams({
     from_city_id: fromId, to_city_id: toId, departure_date: `${d}.${m}.${y}`, products: JSON.stringify({ adult: 1 }),
@@ -66,7 +67,7 @@ export async function rides(fromId: string, toId: string, date: string): Promise
   const key = q.toString();
   const hit = rideCache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.data;
-  const res = await fetch(`${API}/search/service/v4/search?${q}`, { headers: HEADERS, signal: AbortSignal.timeout(15_000), cache: 'no-store' });
+  const res = await fetch(`${API}/search/service/v4/search?${q}`, { headers: HEADERS, signal: within(15_000, until), cache: 'no-store' });
   if (!res.ok) throw new Error(`FlixBus ${res.status}`);
   const raw = (await res.json()) as SearchRaw;
   const data: Ride[] = Object.values(raw.trips?.[0]?.results ?? {})

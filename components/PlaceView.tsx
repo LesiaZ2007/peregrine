@@ -178,7 +178,6 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                     <LineBadge mode={mo} />
                     {ty ? <b className="mono">{m(ty.low)}{ty.high > ty.low ? `–${m(ty.high).replace(/^\D/, '')}` : ''}</b> : <b className="mono muted">no real fare</b>}
                     <span className="muted">{ty ? `return, across ${ty.n} date${ty.n === 1 ? '' : 's'}` : ''}</span>
-                    {hint && <span className="muted">usual cheap fare for {km?.toLocaleString('en-US')} km: {m(hint.low)}–{m(hint.high).replace(/^\D/, '')} <span className="stamp est">guide</span></span>}
                     {hint && hint.airlines.length > 0 && <span className="muted" style={{ fontSize: '0.75rem' }}>try {hint.airlines.slice(0, 4).join(', ')}</span>}
                   </div>
                 );

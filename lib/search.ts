@@ -361,21 +361,22 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
   if (!spec.origins.length) return empty('Add a home base to start from.');
   const firstMonth = monthOf(windows[0].depart);
 
-  // real flight fares → destination id → depart date → cheapest fare that fits your hours
+  // real flight fares → destination id → depart|return dates → cheapest fare that fits your hours
   const fareBy = new Map<string, Map<string, FlightFare>>();
   const extra = new Map<string, Destination>();
-  const winBy = new Map(windows.map((w) => [w.depart, w]));
+  // a fare belongs to one exact pair of dates: windows can share a departure and differ in return
+  const winBy = new Map(windows.map((w) => [`${w.depart}|${w.ret}`, w]));
   for (const f of input.flights ?? []) {
-    const w = winBy.get(f.depart);
-    if (!w || f.ret !== w.ret || !f.priceUsd || !flightFits(f, w, spec)) continue;
+    const w = winBy.get(`${f.depart}|${f.ret}`);
+    if (!w || !f.priceUsd || !flightFits(f, w, spec)) continue;
     // a fare into an airport serves every place that uses that airport (Lisbon, Sintra, Évora…)
     const served = f.toAirport ? DESTINATIONS.filter((d) => d.airports.includes(f.toAirport!)) : [];
     const places = served.length ? served : [matchPlace(f.name, f.country, f.lat, f.lon, f.thumb, f.toAirport)].filter((d): d is Destination => !!d);
     for (const d of places) {
       if (d.adHoc) extra.set(d.id, d);
       const m = fareBy.get(d.id) ?? new Map<string, FlightFare>();
-      const prev = m.get(f.depart);
-      if (!prev || f.priceUsd < prev.priceUsd) m.set(f.depart, f);
+      const prev = m.get(`${f.depart}|${f.ret}`);
+      if (!prev || f.priceUsd < prev.priceUsd) m.set(`${f.depart}|${f.ret}`, f);
       fareBy.set(d.id, m);
     }
   }
@@ -404,7 +405,7 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
           travellers: spec.travellers, under26: spec.under26, railcard: spec.railcard, checkedBag: spec.checkedBag,
           leadDays: daysBetween(today, w.depart), departWeekday: weekday(w.depart),
         }, spec.modes);
-        const fare = fareBy.get(dest.id)?.get(w.depart);
+        const fare = fareBy.get(dest.id)?.get(`${w.depart}|${w.ret}`);
         // only use a fare that leaves from this home base's airports
         const fareHere = fare && (fromAirs.includes(fare.from) || haversine(o.lat, o.lon, airport(fare.from)?.lat ?? 0, airport(fare.from)?.lon ?? 0) <= spec.airportRadiusKm) ? fare : undefined;
         // no live fare (Ryanair doesn't fly everywhere): still list flying, but without a price
@@ -427,7 +428,7 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
           for (const g of DESTINATIONS) {
             if (g.land === dest.land || !g.airports.length || ferryHours(g.land, dest.land) === null) continue;
             if (haversine(g.lat, g.lon, dest.lat, dest.lon) > 300) continue;
-            const live = fareBy.get(g.id)?.get(w.depart);
+            const live = fareBy.get(g.id)?.get(`${w.depart}|${w.ret}`);
             const gf = live && fromAirs.includes(live.from) ? live : undefined;
             if (!gf) continue;
             const ff = flyFerryOption(gf, g, dest, leg, w, spec);
@@ -451,7 +452,7 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
           );
         }
 
-        const prev = alts.find((a) => a.window.depart === w.depart);
+        const prev = alts.find((a) => a.window.depart === w.depart && a.window.ret === w.ret);
         if (!prev || t.total < prev.total) {
           if (prev) alts.splice(alts.indexOf(prev), 1);
           const chainOf = (o: Option) => (o.legs?.map((l) => l.mode) ?? [o.mode]).filter((m, i, a) => i === 0 || a[i - 1] !== m);
@@ -468,7 +469,7 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
       }
     }
     if (best) {
-      best.trip.alts = alts.sort((a, b) => a.window.depart.localeCompare(b.window.depart));
+      best.trip.alts = alts.sort((a, b) => a.window.depart.localeCompare(b.window.depart) || a.window.ret.localeCompare(b.window.ret));
       trips.push(best.trip);
     }
   }
@@ -505,7 +506,7 @@ export function applyGroundFare(t: Trip, fare: GroundFare, spec: SearchSpec): bo
   t.options = [real, ...(others ? [others] : []), ...t.options.filter((o) => o.mode !== fare.mode)];
   const ok = settleTrip(t, spec);
   if (!ok) t.options = before;
-  const alt = t.alts.find((a) => a.window.depart === t.window.depart);
+  const alt = t.alts.find((a) => a.window.depart === t.window.depart && a.window.ret === t.window.ret);
   if (ok && alt) {
     Object.assign(alt, { mode: t.best.mode, price: t.best.price, total: t.total, source: t.best.source });
     // the date-by-way table should show the real fare too

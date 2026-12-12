@@ -185,14 +185,9 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
             <div className="guide">
               {hint.noRealFare ? (
                 <span>No live fare came back for these dates (we see Ryanair{spec.live ? ' and Google’s top results' : ''}), so the flight above has no price. Other airlines may fly it: check them.</span>
-              ) : hint.cheaperLikely ? (
-                <span>The fare listed is above what this distance usually costs on a budget airline. Worth shopping around.</span>
               ) : (
-                <span>The fare listed is already in the cheap range for this distance. Other airlines could still beat it.</span>
+                <span>The fare listed is live, but it may not be the whole market. Other airlines could still beat it.</span>
               )}
-              <span>
-                Typical cheap return at {t.distanceKm.toLocaleString('en-US')} km, booked a few weeks out: <b className="mono">{money(hint.low, cur)}–{money(hint.high, cur).replace(/^\D/, '')}</b> <span className="stamp est">guide</span>
-              </span>
               {hint.airlines.length > 0 && <span className="muted">Budget airlines to check around here: {hint.airlines.join(', ')}.</span>}
               <span className="row" style={{ gap: 12 }}>
                 {hint.links.map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}

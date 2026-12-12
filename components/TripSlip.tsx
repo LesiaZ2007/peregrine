@@ -91,7 +91,6 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
             )}
           </span>
         )}
-        {t.flightHint?.cheaperLikely && <span className="hint-chip">other airlines may be cheaper</span>}
       </span>
       <span className="when">
         <span>{t.window.label}</span>

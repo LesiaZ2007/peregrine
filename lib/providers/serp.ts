@@ -28,9 +28,10 @@ function cacheUrl(params: Record<string, string>): string {
   return `https://serp-cache.invalid/v1?${qs}`;
 }
 
-function remember(key: string, data: unknown) {
+/** `at` is when the data was really fetched: moving an entry to the LRU end must not renew it. */
+function remember(key: string, data: unknown, at = Date.now()) {
   cache.delete(key);
-  cache.set(key, { at: Date.now(), data });
+  cache.set(key, { at, data });
   while (cache.size > MEM_CAP) cache.delete(cache.keys().next().value as string);
 }
 
@@ -38,23 +39,29 @@ async function get<T>(params: Record<string, string>): Promise<{ data: T; cached
   const key = cacheUrl(params);
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) {
-    remember(key, hit.data);
+    remember(key, hit.data, hit.at);
     return { data: hit.data as T, cached: true };
   }
+  cache.delete(key);
   const shared = edge();
   if (shared) {
     try {
       const res = await shared.match(key);
       if (res) {
-        const data = (await res.json()) as T;
-        remember(key, data);
-        return { data, cached: true };
+        const at = Number(res.headers.get('x-fetched-at')) || 0;
+        if (at && Date.now() - at < TTL) {
+          const data = (await res.json()) as T;
+          remember(key, data, at);
+          return { data, cached: true };
+        }
       }
     } catch { /* a cache miss is fine */ }
   }
   // only a real network call costs a search, so only that is held back by the reserve
+  // Fails closed: an unknown allowance counts as "don't spend". There is no shared atomic counter
+  // here (no KV on the free plan), so parallel isolates can overshoot by a few; the reserve covers that.
   const q = await quota();
-  if (q && q.left < QUOTA_RESERVE) throw new QuotaGuard();
+  if (!q || q.left < QUOTA_RESERVE) throw new QuotaGuard();
   const qs = new URLSearchParams({ ...params, api_key: process.env.SERPAPI_KEY ?? '' });
   const res = await fetch(`${BASE}?${qs}`, { cache: 'no-store', signal: AbortSignal.timeout(25_000) });
   if (!res.ok) throw new Error(`SerpApi ${res.status}`);
@@ -64,7 +71,7 @@ async function get<T>(params: Record<string, string>): Promise<{ data: T; cached
   remember(key, data);
   if (shared) {
     try {
-      await shared.put(key, new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${TTL / 1000}` } }));
+      await shared.put(key, new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json', 'x-fetched-at': String(Date.now()), 'cache-control': `public, max-age=${TTL / 1000}` } }));
     } catch { /* caching is best effort */ }
   }
   return { data, cached: false };

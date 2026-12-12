@@ -1,5 +1,6 @@
 // Real Ryanair fares from the public fare-finder endpoint the Ryanair site uses. Free, no key.
 // One call returns the cheapest round trip to every Ryanair destination from an airport.
+import { within } from './signal';
 import 'server-only';
 
 const BASE = 'https://services-api.ryanair.com/farfnd/v4/roundTripFares';
@@ -35,7 +36,7 @@ interface Leg {
   flightNumber: string;
 }
 
-export async function roundTrips(from: string, depart: string, ret: string): Promise<{ fares: RyanairFare[]; cached: boolean }> {
+export async function roundTrips(from: string, depart: string, ret: string, until = Infinity): Promise<{ fares: RyanairFare[]; cached: boolean }> {
   const params = new URLSearchParams({
     departureAirportIataCode: from,
     outboundDepartureDateFrom: depart,
@@ -51,7 +52,7 @@ export async function roundTrips(from: string, depart: string, ret: string): Pro
   const res = await fetch(`${BASE}?${params}`, {
     headers: { 'User-Agent': 'Peregrine trip planner (open source)', Accept: 'application/json' },
     cache: 'no-store',
-    signal: AbortSignal.timeout(15_000),
+    signal: within(15_000, until),
   });
   if (!res.ok) throw new Error(`Ryanair ${res.status}`);
   const raw = (await res.json()) as Raw;

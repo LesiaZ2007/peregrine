@@ -77,7 +77,7 @@ export async function gatherFlights(
   };
 
   const all = Promise.all([
-    pool(plan.ryanair, 6, (r) => roundTrips(r.from, r.depart, r.ret).then((x) => take.ryanair(r, x)).catch((e) => { fail('Ryanair')(e); throw e; }), until),
+    pool(plan.ryanair, 6, (r) => roundTrips(r.from, r.depart, r.ret, until).then((x) => take.ryanair(r, x)).catch((e) => { fail('Ryanair')(e); throw e; }), until),
     hasSerp()
       ? pool(plan.google, 3, (r) => explore(r.from, r.depart, r.ret).then((x) => take.google(r, x)).catch((e) => { fail('Google Flights')(e); throw e; }), until)
       : Promise.resolve([]),
@@ -105,10 +105,10 @@ export interface BusQuery {
 const clock = (iso: string) => hours(iso.slice(11, 16));
 
 /** Cheapest real FlixBus round trip that fits your hours, or null if there's no service. */
-export async function busFare(q: BusQuery): Promise<{ fare: GroundFare | null; out: Ride[]; back: Ride[] }> {
-  const [a, b] = await Promise.all([cityId(q.fromName, q.fromLat, q.fromLon), cityId(q.toName, q.toLat, q.toLon)]);
+export async function busFare(q: BusQuery, until = Infinity): Promise<{ fare: GroundFare | null; out: Ride[]; back: Ride[] }> {
+  const [a, b] = await Promise.all([cityId(q.fromName, q.fromLat, q.fromLon, until), cityId(q.toName, q.toLat, q.toLon, until)]);
   if (!a || !b) return { fare: null, out: [], back: [] };
-  const [outAll, backAll] = await Promise.all([rides(a, b, q.depart), rides(b, a, q.ret)]);
+  const [outAll, backAll] = await Promise.all([rides(a, b, q.depart, until), rides(b, a, q.ret, until)]);
   const out = outAll.filter((r) => r.dep.slice(0, 10) === q.depart && clock(r.dep) >= hours(q.leaveAfter));
   const back = backAll.filter((r) => r.dep.slice(0, 10) === q.ret && r.arr.slice(0, 10) === q.ret && clock(r.arr) <= hours(q.backBy));
   if (!out.length || !back.length) return { fare: null, out, back };

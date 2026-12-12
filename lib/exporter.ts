@@ -1,6 +1,7 @@
 'use client';
 // Export and import of everything Peregrine keeps in the browser.
 import { shortDay } from './dates';
+import { migrateStored } from './migrate';
 import { money } from './money';
 import { K, write, type PlanSlot, type SavedTrip } from './store';
 import type { Currency } from './types';
@@ -42,7 +43,7 @@ export async function importBackup(file: File): Promise<number> {
   let n = 0;
   for (const k of KEYS) {
     if (k in json.data) {
-      write(k, json.data[k]);
+      write(k, migrateStored(k, json.data[k]));
       n++;
     }
   }
