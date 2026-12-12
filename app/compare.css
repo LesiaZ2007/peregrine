@@ -89,8 +89,10 @@
 .place-page .links { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
 .date-table { min-width: calc(180px + var(--cols) * 150px); }
 @media (max-width: 760px) {
-  .place-hero { grid-template-columns: 1fr; }
+  .place-hero { grid-template-columns: minmax(0, 1fr); }
   .place-hero-img { min-height: 200px; border-right: 0; border-bottom: 1px solid var(--ink); }
+  .place-hero-text { min-width: 0; padding: 16px; }
+  .place-hero-text h1 { font-size: 1.7rem; overflow-wrap: anywhere; }
 }
 /* chat: charts, tables, what it looked up */
 .mini-chart { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--ink); background: var(--paper); }

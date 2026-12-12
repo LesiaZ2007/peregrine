@@ -397,7 +397,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .offer .mono { font-size: 0.8rem; color: var(--ink-2); }
 
 /* ── saved page ───────────────────────────────────── */
-.page { max-width: 1100px; margin: 0 auto; padding: 28px 24px 80px; display: grid; gap: 28px; }
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 24px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
 .page h1 { margin: 0; font-stretch: 120%; font-weight: 850; font-size: 2.2rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .page h2 { margin: 0 0 10px; font-stretch: 112%; font-weight: 780; text-transform: uppercase; letter-spacing: 0.06em; font-size: 1rem; border-bottom: 1px solid var(--ink); padding-bottom: 6px; }
 .card-list { display: grid; gap: 8px; }

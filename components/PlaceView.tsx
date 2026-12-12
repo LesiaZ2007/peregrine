@@ -129,10 +129,10 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                   return (
                     <tr key={i} style={why.length ? { opacity: 0.6 } : undefined}>
                       <td>
-                        <ModeChain option={o} /> {i === 0 && <span className="flag">cheapest fit</span>}
+                        <ModeChain option={o} /> {i === 0 && !o.noFare && <span className="flag">cheapest fit</span>}
                         {o.legs && <ol className="legs">{o.legs.map((l, k) => <li key={k} data-mode={l.mode}>{l.note}{l.price != null && <> · <b className="mono">{m(l.price)}</b> <span className={`stamp ${l.source === 'live' ? 'live' : 'est'}`}>{l.source === 'live' ? 'live' : 'est.'}</span></>}</li>)}</ol>}
                         {why.length > 0 && <div className="near-why" style={{ fontSize: '0.78rem' }}>outside your settings: {why.join(', ')}</div>}
-                        <div className="links">{o.noFare ? <span className="muted">No live fare. Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}{o.links.slice(0, 4).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
+                        <div className="links">{o.noFare ? <span className="muted">Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}{o.links.slice(0, 4).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
                       </td>
                       <td className="mono" style={{ fontSize: '0.85rem' }}>{duration(o.outMin)}<div className="muted">{o.transfers ? `${o.transfers} chg` : 'direct'}</div></td>
                       <td className="num">{o.noFare ? <span className="muted">No live fare</span> : <>{m(o.price + (o.extraEst ?? 0))}<div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</span><Sure sure={o.sure} /></div></>}</td>

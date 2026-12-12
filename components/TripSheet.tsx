@@ -121,7 +121,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
               {t.options.map((o, oi) => (
                 <tr key={`${o.mode}-${oi}`}>
                   <td>
-                    <ModeChain option={o} /> {oi === 0 && <span className="flag">best fit</span>}
+                    <ModeChain option={o} /> {oi === 0 && !o.noFare && <span className="flag">best fit</span>}
                     {o.legs && (
                       <ol className="legs">
                         {o.legs.map((l, k) => (
@@ -132,10 +132,10 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
                         ))}
                       </ol>
                     )}
-                    {o.carrier && <div style={{ fontSize: '0.8rem', marginTop: 4 }}>{o.carrier}</div>}
+                    {o.carrier && !o.noFare && <div style={{ fontSize: '0.8rem', marginTop: 4 }}>{o.carrier}</div>}
                     {o.note && <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>{o.note}</div>}
                     <div className="links">
-                      {o.noFare ? <span className="muted">No live fare. Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}
+                      {o.noFare ? <span className="muted">Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}
                       {o.links.map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}
                     </div>
                   </td>
