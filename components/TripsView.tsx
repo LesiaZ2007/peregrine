@@ -229,7 +229,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                     {t.window.label} · {duration(t.best.outMin)} · {m(t.best.price)} {t.best.source === 'live' ? 'live' : 'est.'} · {m(t.total)} all in
                   </span>
                 </div>
-                <div className="muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>starred {new Date(savedAt).toLocaleDateString('en-GB')} · prices change, check again before booking</div>
+                <div className="muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>starred {new Date(savedAt).toLocaleDateString('en-US')} · prices change, check again before booking</div>
               </div>
               <div className="row">
                 <button className="btn small" onClick={() => acts.toggleCompare(t)}>{acts.inCompare(t) ? 'In compare' : 'Compare'}</button>

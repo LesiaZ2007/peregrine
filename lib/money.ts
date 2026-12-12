@@ -16,7 +16,7 @@ const fmt = new Map<Currency, Intl.NumberFormat>();
 function formatter(cur: Currency) {
   let f = fmt.get(cur);
   if (!f) {
-    f = new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur, maximumFractionDigits: 0, minimumFractionDigits: 0 });
+    f = new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0, minimumFractionDigits: 0 });
     fmt.set(cur, f);
   }
   return f;

@@ -1,4 +1,4 @@
-// Tools the chat assistant can call: look up places and run searches with the traveller's settings.
+// Tools the chat assistant can call: look up places and run searches with the traveler's settings.
 import 'server-only';
 import { tripBrief } from './brief';
 import { DESTINATIONS } from './data/destinations';
@@ -66,7 +66,7 @@ function datesTable(t: Trip, spec: SearchSpec): string {
 
 export async function runTool(name: string, args: Record<string, unknown>, raw: SearchSpec, toUsd: (v: number) => number): Promise<string> {
   const spec = normalizeSpec(raw);
-  if (!spec.origins.length) return 'No home base is set, so nothing can be priced. Ask the traveller to add one in the planner.';
+  if (!spec.origins.length) return 'No home base is set, so nothing can be priced. Ask the traveler to add one in the planner.';
 
   if (name === 'lookup_places') {
     const names = (Array.isArray(args.names) ? args.names : []).slice(0, 5).map((n) => String(n).slice(0, 100));

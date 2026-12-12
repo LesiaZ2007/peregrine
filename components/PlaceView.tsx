@@ -52,7 +52,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
   }, [dest.id, JSON.stringify(spec.origins), JSON.stringify(spec.when), spec.live]);
 
   const t = state.trip;
-  // which ways break the traveller's own limits (the search above ignored them)
+  // which ways break the traveler's own limits (the search above ignored them)
   const breaks = (o: { outMin: number; transfers: number; overnight?: boolean; mode: Mode }) => {
     const r: string[] = [];
     if (o.outMin / 60 > spec.maxLegHours) r.push('longer than your journey limit');
@@ -95,7 +95,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
             {t && <Star on={acts.isStarred(t)} onClick={() => acts.toggleStar(t)} label={dest.name} />}
             <h1>{dest.name}</h1>
           </div>
-          <div className="sub mono">{dest.country.toUpperCase()} · {fmtCoord(dest.lat, dest.lon)}{home && km != null ? ` · ${km.toLocaleString('en-GB')} KM ${bearingName(home.lat, home.lon, dest.lat, dest.lon)} OF ${home.label.toUpperCase()}` : ''}</div>
+          <div className="sub mono">{dest.country.toUpperCase()} · {fmtCoord(dest.lat, dest.lon)}{home && km != null ? ` · ${km.toLocaleString('en-US')} KM ${bearingName(home.lat, home.lon, dest.lat, dest.lon)} OF ${home.label.toUpperCase()}` : ''}</div>
           <p className="lead">{dest.blurb}</p>
           <div className="tags">{dest.tags.map((g) => <span key={g} className="tag" style={{ cursor: 'default' }}>{g.replace(/-/g, ' ')}</span>)}</div>
           <div className="months" aria-label="Best months">
@@ -178,7 +178,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                     <LineBadge mode={mo} />
                     {ty ? <b className="mono">{m(ty.low)}{ty.high > ty.low ? `–${m(ty.high).replace(/^\D/, '')}` : ''}</b> : <b className="mono muted">no real fare</b>}
                     <span className="muted">{ty ? `return, across ${ty.n} date${ty.n === 1 ? '' : 's'}` : ''}</span>
-                    {hint && <span className="muted">usual cheap fare for {km?.toLocaleString('en-GB')} km: {m(hint.low)}–{m(hint.high).replace(/^\D/, '')} <span className="stamp est">guide</span></span>}
+                    {hint && <span className="muted">usual cheap fare for {km?.toLocaleString('en-US')} km: {m(hint.low)}–{m(hint.high).replace(/^\D/, '')} <span className="stamp est">guide</span></span>}
                     {hint && hint.airlines.length > 0 && <span className="muted" style={{ fontSize: '0.75rem' }}>try {hint.airlines.slice(0, 4).join(', ')}</span>}
                   </div>
                 );

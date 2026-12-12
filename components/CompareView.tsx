@@ -32,7 +32,7 @@ export default function CompareView() {
 
   const rows: Row[] = [
     { label: 'Dates', cell: (t) => <>{t.window.label}<div className="muted mono">{t.window.nights} night{t.window.nights === 1 ? '' : 's'}</div></> },
-    { label: 'Distance', val: (t) => t.distanceKm, better: 'low', cell: (t) => <span className="mono">{t.distanceKm.toLocaleString('en-GB')} km</span> },
+    { label: 'Distance', val: (t) => t.distanceKm, better: 'low', cell: (t) => <span className="mono">{t.distanceKm.toLocaleString('en-US')} km</span> },
     {
       label: 'Best way', val: (t) => t.best.price + (t.best.extraEst ?? 0), better: 'low',
       cell: (t) => (

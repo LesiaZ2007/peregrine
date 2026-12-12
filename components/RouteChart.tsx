@@ -245,7 +245,7 @@ export default function RouteChart({ origins, trips, near = [], shapes = {}, hot
   };
   const modesShown = [...new Set(shown.map((t) => t.best.mode))];
   // label the best results, skipping any label that would collide with one already placed
-  const labelled = useMemo(() => {
+  const labeled = useMemo(() => {
     const boxes: [number, number, number, number][] = origins.map((o) => {
       const [x, y] = project(o.lon, o.lat);
       return [x - 9 * s, y - 18 * s, x + (12 + o.label.length * 8) * s, y + 9 * s];
@@ -323,7 +323,7 @@ export default function RouteChart({ origins, trips, near = [], shapes = {}, hot
           {shown.map((t, i) => {
             const [x, y] = project(t.dest.lon, t.dest.lat);
             const isHot = hot === t.key;
-            const showLabel = labelled.has(t.key) || isHot || view.k >= 2.5 * s;
+            const showLabel = labeled.has(t.key) || isHot || view.k >= 2.5 * s;
             return (
               <g
                 key={t.key}

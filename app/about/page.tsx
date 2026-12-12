@@ -32,7 +32,7 @@ export default function About() {
             <tr><td><LineBadge mode="train" /></td><td>Estimated; real timetables on demand</td><td>Timetables from Transitous; book through Omio, Trainline or Rome2rio</td></tr>
             <tr><td><LineBadge mode="ferry" /></td><td>Estimated</td><td>Check Ferryhopper or Direct Ferries</td></tr>
             <tr><td><LineBadge mode="rideshare" /></td><td>Estimated</td><td>Check BlaBlaCar</td></tr>
-            <tr><td><LineBadge mode="drive" /></td><td>Estimated fuel and tolls, split between travellers</td><td>Google Maps route</td></tr>
+            <tr><td><LineBadge mode="drive" /></td><td>Estimated fuel and tolls, split between travelers</td><td>Google Maps route</td></tr>
           </tbody>
         </table>
       </section>

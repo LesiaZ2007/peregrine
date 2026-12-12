@@ -19,7 +19,7 @@ type Load<T> = { state: 'idle' | 'loading' | 'done' | 'error'; data?: T; msg?: s
 
 const time = (iso: string) => {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso.slice(11, 16) : d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? iso.slice(11, 16) : d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
 };
 
 async function getJson<T>(url: string, fallback: string): Promise<T> {
@@ -93,7 +93,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
             <h2>{t.dest.name}</h2>
           </div>
           <div className="sub">
-            {t.dest.country.toUpperCase()} · {fmtCoord(t.dest.lat, t.dest.lon)} · {t.distanceKm.toLocaleString('en-GB')} KM {bearingName(t.originLat, t.originLon, t.dest.lat, t.dest.lon)} OF {t.originLabel.toUpperCase()}
+            {t.dest.country.toUpperCase()} · {fmtCoord(t.dest.lat, t.dest.lon)} · {t.distanceKm.toLocaleString('en-US')} KM {bearingName(t.originLat, t.originLon, t.dest.lat, t.dest.lon)} OF {t.originLabel.toUpperCase()}
           </div>
           <p>{t.dest.blurb}{!t.dest.adHoc && <> <Link href={`/place/${t.dest.id}`}>Everything about {t.dest.name} →</Link></>}</p>
           {t.dest.tags.length > 0 && (
@@ -191,7 +191,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
                 <span>The fare listed is already in the cheap range for this distance. Other airlines could still beat it.</span>
               )}
               <span>
-                Typical cheap return at {t.distanceKm.toLocaleString('en-GB')} km, booked a few weeks out: <b className="mono">{money(hint.low, cur)}–{money(hint.high, cur).replace(/^\D/, '')}</b> <span className="stamp est">guide</span>
+                Typical cheap return at {t.distanceKm.toLocaleString('en-US')} km, booked a few weeks out: <b className="mono">{money(hint.low, cur)}–{money(hint.high, cur).replace(/^\D/, '')}</b> <span className="stamp est">guide</span>
               </span>
               {hint.airlines.length > 0 && <span className="muted">Budget airlines to check around here: {hint.airlines.join(', ')}.</span>}
               <span className="row" style={{ gap: 12 }}>

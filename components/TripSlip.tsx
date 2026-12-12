@@ -59,7 +59,7 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
           {t.flags.includes('hidden') && <span className="flag">hidden</span>}
         </b>
         <span>
-          {t.dest.country} · <span className="mono">{t.distanceKm.toLocaleString('en-GB')} km {bearingName(t.originLat, t.originLon, t.dest.lat, t.dest.lon)}</span>
+          {t.dest.country} · <span className="mono">{t.distanceKm.toLocaleString('en-US')} km {bearingName(t.originLat, t.originLon, t.dest.lat, t.dest.lon)}</span>
         </span>
         {near ? (
           <span className="why near-why">{t.flags.includes('hidden') ? 'Hidden by you' : `Just outside: ${t.nearMiss!.join(' · ')}`}</span>

@@ -33,7 +33,7 @@ export default function MiniChart({ chart }: { chart: ChartSpec }) {
   const totals = labels.map((_, i) => (stacked ? series.reduce((s, x) => s + Math.max(0, x.values[i] ?? 0), 0) : Math.max(...series.map((x) => x.values[i] ?? 0))));
   const max = Math.max(1, ...totals);
   const H = labels.length * (rowH + 8) + 8;
-  const fmt = (v: number) => `${unit}${Math.round(v).toLocaleString('en-GB')}`;
+  const fmt = (v: number) => `${unit}${Math.round(v).toLocaleString('en-US')}`;
 
   return (
     <figure className="mini-chart">
