@@ -56,16 +56,21 @@ const csvCell = (v: unknown) => {
 };
 const csv = (rows: unknown[][]) => rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
 
-export function exportStarsCsv(starred: SavedTrip[], cur: Currency) {
+/** The rows of the stars CSV (also used by tests). */
+export function starsRows(starred: SavedTrip[], cur: Currency): unknown[][] {
   const rows: unknown[][] = [['Place', 'Country', 'From', 'Dates', 'Best way', 'Travel price', 'Price type', 'Stay & food (est.)', 'All in', 'Hours there', 'Distance km', 'Tags', 'Book']];
   for (const { trip: t } of starred) {
     rows.push([
-      t.dest.name, t.dest.country, t.originLabel, t.window.label, t.best.mode, money(t.best.price, cur),
-      t.best.source === 'live' ? 'live' : 'estimate', money(t.stayCost, cur), money(t.total, cur), t.hoursThere, t.distanceKm,
+      t.dest.name, t.dest.country, t.originLabel, t.window.label, t.best.mode, t.best.noFare ? '' : money(t.best.price, cur),
+      t.best.noFare ? 'no live fare' : t.best.source === 'live' ? 'live' : 'estimate', money(t.stayCost, cur), t.best.noFare ? '' : money(t.total, cur), t.hoursThere, t.distanceKm,
       t.dest.tags.join(' '), t.best.links[0]?.url ?? '',
     ]);
   }
-  download(`peregrine-stars-${stamp()}.csv`, 'text/csv', csv(rows));
+  return rows;
+}
+
+export function exportStarsCsv(starred: SavedTrip[], cur: Currency) {
+  download(`peregrine-stars-${stamp()}.csv`, 'text/csv', csv(starsRows(starred, cur)));
 }
 
 export function exportPlanCsv(plan: PlanSlot[], starred: SavedTrip[], cur: Currency) {
@@ -76,9 +81,9 @@ export function exportPlanCsv(plan: PlanSlot[], starred: SavedTrip[], cur: Curre
     rows.push([
       `${shortDay(p.depart)} → ${shortDay(p.ret)}`, p.depart, p.ret,
       p.status === 'home' ? 'Staying put' : t ? `${t.dest.name}, ${t.dest.country}` : 'Open',
-      p.checked?.mode ?? t?.best.mode ?? '', p.checked ? money(p.checked.price, cur) : t ? money(t.best.price, cur) : '',
-      p.checked ? money(p.checked.total, cur) : t ? money(t.total, cur) : '',
-      p.checked ? p.checked.source : t ? `${t.best.source} (from search)` : '', p.note ?? '',
+      p.checked?.mode ?? t?.best.mode ?? '', p.checked ? money(p.checked.price, cur) : t && !t.best.noFare ? money(t.best.price, cur) : '',
+      p.checked ? money(p.checked.total, cur) : t && !t.best.noFare ? money(t.total, cur) : '',
+      p.checked ? p.checked.source : t ? (t.best.noFare ? 'no live fare' : `${t.best.source} (from search)`) : '', p.note ?? '',
     ]);
   }
   download(`peregrine-plan-${stamp()}.csv`, 'text/csv', csv(rows));
@@ -99,7 +104,7 @@ export function exportPlanIcs(plan: PlanSlot[], starred: SavedTrip[], cur: Curre
   for (const p of plan) {
     const t = p.tripKey ? byId.get(p.tripKey) : undefined;
     if (p.status !== 'trip' || !t) continue;
-    const price = p.checked ? money(p.checked.total, cur) : money(t.total, cur);
+    const price = p.checked ? money(p.checked.total, cur) : t.best.noFare ? '' : money(t.total, cur);
     lines.push(
       'BEGIN:VEVENT',
       `UID:peregrine-${p.depart}-${t.dest.id}`,
@@ -107,7 +112,7 @@ export function exportPlanIcs(plan: PlanSlot[], starred: SavedTrip[], cur: Curre
       `DTSTART;VALUE=DATE:${d(p.depart)}`,
       `DTEND;VALUE=DATE:${d(next(p.ret))}`,
       `SUMMARY:${esc(`${t.dest.name} (${t.best.mode})`)}`,
-      `DESCRIPTION:${esc(`About ${price} all in per person. ${t.dest.blurb}${p.note ? `\n${p.note}` : ''}`)}`,
+      `DESCRIPTION:${esc(`${price ? `About ${price} all in per person.` : 'No live fare yet.'} ${t.dest.blurb}${p.note ? `\n${p.note}` : ''}`)}`,
       `LOCATION:${esc(`${t.dest.name}, ${t.dest.country}`)}`,
       'END:VEVENT',
     );

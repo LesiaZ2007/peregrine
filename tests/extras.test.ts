@@ -3,6 +3,7 @@ import { flightHint } from '@/lib/airlines';
 import { costTotal, stayCosts } from '@/lib/costs';
 import { DEST_BY_ID } from '@/lib/catalog';
 import { tripBrief } from '@/lib/brief';
+import { starsRows } from '@/lib/exporter';
 import { migrateStored } from '@/lib/migrate';
 import { applyGroundFare, relaxSpec, runSearch } from '@/lib/search';
 import { DEFAULT_SPEC, DEFAULT_WHEN } from '@/lib/spec';
@@ -264,5 +265,24 @@ describe('no estimated flight price reaches users', () => {
     expect(m.flightHint).not.toHaveProperty('low');
     const plan = migrateStored('pg:plan', [{ depart: 'a', ret: 'b', tripKey: 'x', status: 'trip', checked: { price: 40, total: 90, mode: 'flight', source: 'estimate', at: 'z' } }]) as { checked: unknown }[];
     expect(plan[0].checked).toBeNull();
+  });
+
+  it('keeps a starred trip whose only way was an estimated flight, with no price', () => {
+    const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: { ...DEFAULT_WHEN, kind: 'exact', depart: '2026-11-20', ret: '2026-11-22' }, maxLegHours: 40 }), { today: TODAY });
+    const t = JSON.parse(JSON.stringify(r.trips[0])) as Trip;
+    const f = t.options.find((o) => o.mode === 'flight')!;
+    const old: Option = { ...f, noFare: undefined, price: 60, priceHigh: 100, source: 'estimate', carrier: 'Budget airlines (estimate)' };
+    const trip = { ...t, options: [old], best: old, total: 60 + t.stayCost } as Trip;
+    const saved = migrateStored('pg:saved', [{ key: 'k', savedAt: '2026-11-01T00:00:00Z', trip, currency: 'USD' }]) as { key: string; savedAt: string; trip: Trip; currency: 'USD' }[];
+    expect(saved).toHaveLength(1);
+    expect(saved[0].trip.best.noFare).toBe(true);
+    expect(saved[0].trip.total).toBe(trip.stayCost);
+    // the compare list may drop it, but a star never disappears
+    expect(migrateStored('pg:compare', [trip])).toHaveLength(0);
+    const [, row] = starsRows(saved, 'USD');
+    expect(row).toContain('no live fare');
+    expect(row[5]).toBe('');
+    expect(row[8]).toBe('');
+    expect(tripBrief(saved[0].trip, 'USD')).not.toMatch(/total \$|best: flight \$/);
   });
 });

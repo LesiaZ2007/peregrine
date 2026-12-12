@@ -10,10 +10,10 @@ export function tripBrief(t: Trip, cur: Currency): string {
   return [
     `${t.dest.name} (${t.dest.country}) ${t.distanceKm}km from ${t.originLabel}`,
     `dates ${t.window.label}, ${t.window.nights} nights, ${t.hoursThere}h there`,
-    `best: ${t.best.mode} ${money(t.best.price, cur)} ${t.best.source === 'live' ? 'live' : 'est.'}`,
+    t.best.noFare ? 'best: no live fare for these dates, so no travel price' : `best: ${t.best.mode} ${money(t.best.price, cur)} ${t.best.source === 'live' ? 'live' : 'est.'}`,
     `options: ${opts}`,
     `stay&food est. ${money(t.stayCost, cur)} (beds ${money(c.beds, cur)}, food ${money(c.food, cur)}, local ${money(c.local, cur)}, sights ${money(c.sights, cur)})`,
-    `total ${money(t.total, cur)} pp`,
+    t.best.noFare ? `stay and food only ${money(t.stayCost, cur)} pp (no travel price)` : `total ${money(t.total, cur)} pp`,
     `tags: ${t.dest.tags.join(', ') || 'none'}`,
     t.flightHint ? `flights: ${t.flightHint.noRealFare ? 'no live fare found, so no flight price' : 'live fare shown above'}${t.flightHint.airlines.length ? `; other airlines to check: ${t.flightHint.airlines.join(', ')}` : ''}` : '',
     t.nearMiss?.length ? `JUST OUTSIDE settings: ${t.nearMiss.join('; ')}` : '',

@@ -299,7 +299,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
           <h3>What it costs</h3>
           <table className="ledger">
             <tbody>
-              <tr><td>{MODE_LABEL[t.best.mode]}, return <span className={`stamp ${t.best.source === 'live' ? 'live' : 'est'}`}>{t.best.source === 'live' ? 'live' : 'est.'}</span></td><td className="num">{money(t.best.price, cur)}</td></tr>
+              <tr><td>{MODE_LABEL[t.best.mode]}, return {!t.best.noFare && <span className={`stamp ${t.best.source === 'live' ? 'live' : 'est'}`}>{t.best.source === 'live' ? 'live' : 'est.'}</span>}</td><td className="num">{t.best.noFare ? <span className="muted">No live fare</span> : money(t.best.price, cur)}</td></tr>
               {t.best.extraEst ? <tr><td>Other legs (transfers, ferry) <span className="stamp est">est.</span><div className="muted" style={{ fontSize: '0.78rem' }}>{t.best.legs?.filter((l) => l.mode !== t.best.mode).map((l) => l.note).join(' · ')}</div></td><td className="num">{money(t.best.extraEst, cur)}</td></tr> : null}
               <tr>
                 <td>Beds · {c.nights} night{c.nights === 1 ? '' : 's'}, {STAY_LABEL[spec.stayStyle]}<div className="muted" style={{ fontSize: '0.78rem' }}>{spec.stayStyle === 'free' ? 'staying with friends' : `about ${money(r.bed, cur)} a night`}{t.best.overnight ? ' · one night on the move' : ''}</div></td>
@@ -323,8 +323,8 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
               </tr>
               <tr><td>Getting around<div className="muted" style={{ fontSize: '0.78rem' }}>metro, buses, about {money(r.local, cur)} a day</div></td><td className="num">{money(c.local, cur)}</td></tr>
               {spec.includeSights && <tr><td>Sights & activities<div className="muted" style={{ fontSize: '0.78rem' }}>one paid thing a day, about {money(r.sights, cur)}</div></td><td className="num">{money(c.sights, cur)}</td></tr>}
-              <tr className="total"><td>Per person</td><td className="num">{money(t.total, cur)}</td></tr>
-              {spec.travellers > 1 && <tr><td>For {spec.travellers} of you</td><td className="num">{money(t.total * spec.travellers, cur)}</td></tr>}
+              <tr className="total"><td>{t.best.noFare ? 'Per person, without travel' : 'Per person'}</td><td className="num">{money(t.best.noFare ? t.stayCost : t.total, cur)}</td></tr>
+              {spec.travellers > 1 && !t.best.noFare && <tr><td>For {spec.travellers} of you</td><td className="num">{money(t.total * spec.travellers, cur)}</td></tr>}
             </tbody>
           </table>
           <p className="muted" style={{ fontSize: '0.78rem', margin: 0 }}>

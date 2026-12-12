@@ -22,7 +22,7 @@ function stripGuess(o: LooseOption): Option {
 }
 
 /** Returns the trip with guessed flight prices removed and totals redone, or null if nothing priced is left. */
-export function migrateTrip(trip: Trip): Trip | null {
+export function migrateTrip(trip: Trip, keepPriceless = false): Trip | null {
   const t = trip as Trip & { flightHint?: (Trip['flightHint'] & { low?: number; high?: number; cheaperLikely?: boolean }) | null };
   if (t.flightHint) {
     const { low: _l, high: _h, cheaperLikely: _c, ...hint } = t.flightHint;
@@ -35,8 +35,13 @@ export function migrateTrip(trip: Trip): Trip | null {
   // "other airlines" rows were pure guesses beside a live fare: drop them
   const options = (t.options as LooseOption[]).filter((o) => !o.alsoLive).map((o) => (isOldFlightGuess(o) ? stripGuess(o) : o));
   const priced = options.filter((o) => !o.noFare);
-  if (!priced.length) return null;
+  if (!priced.length && !keepPriceless) return null;
   const blocked = (t.blocked ?? []).filter((b) => !(b.option as LooseOption).alsoLive).map((b) => (isOldFlightGuess(b.option) ? { ...b, option: stripGuess(b.option) } : b));
+  if (!priced.length) {
+    // a saved star must not vanish: keep it, honestly marked as having no live fare
+    const only = options[0];
+    return { ...t, options, blocked: (t.blocked ?? []).filter((b) => !(b.option as LooseOption).alsoLive).map((b) => (isOldFlightGuess(b.option) ? { ...b, option: stripGuess(b.option) } : b)), best: only, alts: [], total: Math.round(t.stayCost) };
+  }
   const wasBest = t.best && isOldFlightGuess(t.best as LooseOption);
   const best = wasBest ? priced.reduce((m, o) => (o.price + (o.extraEst ?? 0) < m.price + (m.extraEst ?? 0) ? o : m)) : (priced.find((o) => o.mode === t.best.mode && o.carrier === t.best.carrier) ?? t.best);
   // flights first by price like a fresh search: priceless ones last
@@ -54,8 +59,8 @@ export function migrateStored(key: string, val: unknown): unknown {
     if (key === 'pg:saved' && Array.isArray(val)) {
       return val.flatMap((s: { trip?: Trip }) => {
         if (!s?.trip) return [s];
-        const trip = migrateTrip(s.trip);
-        return trip ? [{ ...s, trip }] : [];
+        const trip = migrateTrip(s.trip, true);
+        return trip ? [{ ...s, trip }] : [s];
       });
     }
     if (key === 'pg:plan' && Array.isArray(val)) {
