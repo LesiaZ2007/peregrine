@@ -3,21 +3,70 @@
 import 'server-only';
 
 const BASE = 'https://serpapi.com/search.json';
-const TTL = 6 * 60 * 60 * 1000;
+const TTL = 24 * 60 * 60 * 1000;
+/** Below this many searches left in the month, no new SerpApi lookups are made. */
+export const QUOTA_RESERVE = 40;
+const MEM_CAP = 500;
+// In-memory layer (per isolate / per Node process). Insertion order doubles as LRU order.
 const cache = new Map<string, { at: number; data: unknown }>();
 
 export const hasSerp = () => Boolean(process.env.SERPAPI_KEY);
 
+/** Thrown instead of calling SerpApi when the monthly allowance is nearly used up. */
+export class QuotaGuard extends Error {
+  constructor() { super('Google fares are paused to keep some of the free monthly lookups in reserve'); }
+}
+
+/** The Workers shared edge cache, when running there (undefined on Vercel and plain Node). */
+function edge(): Cache | undefined {
+  return typeof caches !== 'undefined' && 'default' in caches ? (caches as unknown as { default: Cache }).default : undefined;
+}
+
+/** Synthetic URL for a lookup: normalized params, never the API key. */
+function cacheUrl(params: Record<string, string>): string {
+  const qs = new URLSearchParams(Object.entries(params).sort(([a], [b]) => (a < b ? -1 : 1)));
+  return `https://serp-cache.invalid/v1?${qs}`;
+}
+
+function remember(key: string, data: unknown) {
+  cache.delete(key);
+  cache.set(key, { at: Date.now(), data });
+  while (cache.size > MEM_CAP) cache.delete(cache.keys().next().value as string);
+}
+
 async function get<T>(params: Record<string, string>): Promise<{ data: T; cached: boolean }> {
-  const key = JSON.stringify(params);
+  const key = cacheUrl(params);
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL) return { data: hit.data as T, cached: true };
+  if (hit && Date.now() - hit.at < TTL) {
+    remember(key, hit.data);
+    return { data: hit.data as T, cached: true };
+  }
+  const shared = edge();
+  if (shared) {
+    try {
+      const res = await shared.match(key);
+      if (res) {
+        const data = (await res.json()) as T;
+        remember(key, data);
+        return { data, cached: true };
+      }
+    } catch { /* a cache miss is fine */ }
+  }
+  // only a real network call costs a search, so only that is held back by the reserve
+  const q = await quota();
+  if (q && q.left < QUOTA_RESERVE) throw new QuotaGuard();
   const qs = new URLSearchParams({ ...params, api_key: process.env.SERPAPI_KEY ?? '' });
   const res = await fetch(`${BASE}?${qs}`, { cache: 'no-store', signal: AbortSignal.timeout(25_000) });
   if (!res.ok) throw new Error(`SerpApi ${res.status}`);
   const data = (await res.json()) as T & { error?: string };
-  if (data.error) throw new Error(data.error);
-  cache.set(key, { at: Date.now(), data });
+  if (data.error) throw new Error('SerpApi could not answer that search');
+  if (quotaCache) quotaCache.left = Math.max(0, quotaCache.left - 1);
+  remember(key, data);
+  if (shared) {
+    try {
+      await shared.put(key, new Response(JSON.stringify(data), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${TTL / 1000}` } }));
+    } catch { /* caching is best effort */ }
+  }
   return { data, cached: false };
 }
 
@@ -79,10 +128,11 @@ interface FlightRaw {
 }
 
 /** Concrete round-trip offers for one route and date pair. */
-export async function flights(from: string, to: string, depart: string, ret: string, adults = 1) {
+/** Prices are always for ONE adult; the UI multiplies for a group. */
+export async function flights(from: string, to: string, depart: string, ret: string) {
   const { data, cached } = await get<FlightsRaw>({
     engine: 'google_flights', departure_id: from, arrival_id: to, outbound_date: depart,
-    return_date: ret, type: '1', adults: String(adults), currency: 'USD', hl: 'en',
+    return_date: ret, type: '1', adults: '1', currency: 'USD', hl: 'en',
   });
   const raw = [...(data.best_flights ?? []), ...(data.other_flights ?? [])];
   const offers: FlightOffer[] = raw
@@ -102,15 +152,18 @@ export async function flights(from: string, to: string, depart: string, ret: str
 }
 
 let quotaCache: { at: number; left: number; total: number } | null = null;
+const QUOTA_TTL = 60 * 60 * 1000;
 export async function quota() {
   if (!hasSerp()) return null;
-  if (quotaCache && Date.now() - quotaCache.at < 5 * 60 * 1000) return quotaCache;
+  if (quotaCache && Date.now() - quotaCache.at < QUOTA_TTL) return quotaCache;
   try {
-    const res = await fetch(`https://serpapi.com/account.json?api_key=${process.env.SERPAPI_KEY}`, { cache: 'no-store' });
+    const res = await fetch(`https://serpapi.com/account.json?api_key=${process.env.SERPAPI_KEY}`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return quotaCache;
     const a = (await res.json()) as { plan_searches_left?: number; searches_per_month?: number };
     quotaCache = { at: Date.now(), left: a.plan_searches_left ?? 0, total: a.searches_per_month ?? 0 };
     return quotaCache;
   } catch {
-    return null;
+    // the error text can carry the request URL, which holds the key: say nothing about it
+    return quotaCache;
   }
 }
