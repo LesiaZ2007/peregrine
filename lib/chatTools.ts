@@ -7,6 +7,7 @@ import { gatherFlights } from './live';
 import { money } from './money';
 import { planLive, runSearch } from './search';
 import { normalizeSpec } from './spec';
+import { cleanSpec, InputError, trustedToday } from './validate';
 import type { SearchSpec, Trip } from './types';
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -53,7 +54,7 @@ const ALLOWED = new Set([
 
 async function search(spec: SearchSpec) {
   const windows = tripWindows(spec.when);
-  const { fares } = await gatherFlights({ ...planLive(spec, windows), google: [] }); // free sources only
+  const { fares } = await gatherFlights({ ...planLive(spec, windows), google: [] }, Date.now() + 15_000); // free sources only
   return runSearch(spec, { flights: fares });
 }
 
@@ -68,7 +69,7 @@ export async function runTool(name: string, args: Record<string, unknown>, raw: 
   if (!spec.origins.length) return 'No home base is set, so nothing can be priced. Ask the traveller to add one in the planner.';
 
   if (name === 'lookup_places') {
-    const names = (Array.isArray(args.names) ? args.names : []).slice(0, 5).map(String);
+    const names = (Array.isArray(args.names) ? args.names : []).slice(0, 5).map((n) => String(n).slice(0, 100));
     const found = names.map((n) => {
       const f = fold(n);
       return DESTINATIONS.find((d) => fold(d.name) === f) ?? DESTINATIONS.find((d) => fold(d.name).startsWith(f) || f.startsWith(fold(d.name))) ?? DESTINATIONS.find((d) => fold(`${d.name} ${d.country}`).includes(f));
@@ -92,12 +93,19 @@ export async function runTool(name: string, args: Record<string, unknown>, raw: 
     const changes = (args.changes && typeof args.changes === 'object' ? args.changes : {}) as Record<string, unknown>;
     const patch = Object.fromEntries(Object.entries(changes).filter(([k]) => ALLOWED.has(k)));
     for (const k of ['budgetTotal', 'budgetTransport']) if (typeof patch[k] === 'number') patch[k] = Math.round(toUsd(patch[k] as number));
-    const next = normalizeSpec({
-      ...spec, ...patch,
-      when: { ...spec.when, ...((patch.when as object) ?? {}) },
-      modes: { ...spec.modes, ...((patch.modes as object) ?? {}) },
-      weights: { ...spec.weights, ...((patch.weights as object) ?? {}) },
-    });
+    let next: SearchSpec;
+    try {
+      // the model's changes are untrusted input too: same checks as a search from the page
+      next = cleanSpec({
+        ...spec, ...patch,
+        when: { ...spec.when, ...((patch.when as object) ?? {}) },
+        modes: { ...spec.modes, ...((patch.modes as object) ?? {}) },
+        weights: { ...spec.weights, ...((patch.weights as object) ?? {}) },
+      }, trustedToday(undefined));
+    } catch (e) {
+      if (e instanceof InputError) return `Those settings were not valid: ${e.message}`;
+      throw e;
+    }
     const r = await search({ ...next, limit: 12 });
     if (!r.trips.length) return `No trips match those settings.${r.near.length ? ` Just outside: ${r.near.slice(0, 5).map((t) => `${t.dest.name} (${t.nearMiss?.join('; ')})`).join(', ')}.` : ''}`;
     return r.trips.slice(0, 10).map((t, i) => `${i + 1}. ${tripBrief(t, spec.currency)}`).join('\n');
