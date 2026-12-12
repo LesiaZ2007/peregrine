@@ -1,4 +1,5 @@
 // Guidance for beating a listed fare: which budget airlines fly where, and and where to look. This is guidance only: no prices.
+import { typicalLowFare } from './guess';
 import { linksFor } from './links';
 import type { FlightHint, Option } from './types';
 
@@ -98,7 +99,10 @@ export function flightHint(h: HintInput, real: Option | undefined): FlightHint |
   const airlines = [...new Set([...(BUDGET[h.fromCc] ?? []), ...(BUDGET[h.toCc] ?? [])])]
     .filter((a) => !realCarrier || !a.toLowerCase().startsWith(realCarrier.toLowerCase()))
     .slice(0, 6);
+  const { low, high } = typicalLowFare(h.km);
   return {
+    low,
+    high,
     airlines,
     noRealFare: !real,
     links: linksFor('flight', { ...h }),

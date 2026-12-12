@@ -27,7 +27,7 @@ export default function About() {
         <table className="ledger" style={{ maxWidth: 820 }}>
           <thead><tr><th>Mode</th><th>Prices</th><th>Source</th></tr></thead>
           <tbody>
-            <tr><td><LineBadge mode="flight" /></td><td>Real fares only (Ryanair or Google). Without one, no price is shown, just links to search</td><td>Ryanair fare finder (free); Google Flights through SerpApi’s free plan</td></tr>
+            <tr><td><LineBadge mode="flight" /></td><td>Real fares only (Ryanair or Google). Without one, a rough range from typical fares for the distance is shown, clearly marked as a rough estimate, with links to look up the real price</td><td>Ryanair fare finder (free); Google Flights through SerpApi’s free plan</td></tr>
             <tr><td><LineBadge mode="bus" /></td><td>Real for the leading results and on demand; estimated otherwise</td><td>FlixBus (free)</td></tr>
             <tr><td><LineBadge mode="train" /></td><td>Estimated; real timetables on demand</td><td>Timetables from Transitous; book through Omio, Trainline or Rome2rio</td></tr>
             <tr><td><LineBadge mode="ferry" /></td><td>Estimated</td><td>Check Ferryhopper or Direct Ferries</td></tr>

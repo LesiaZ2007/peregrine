@@ -2,11 +2,13 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { FOOD_LABEL, rates, STAY_LABEL } from '@/lib/costs';
+import { guessRange } from '@/lib/guess';
 import { hotelLinks } from '@/lib/links';
 import { bearingName, fmtCoord } from '@/lib/geo';
 import { duration, money } from '@/lib/money';
 import { useDialogFocus } from '@/lib/useDialogFocus';
 import type { Currency, SearchSpec, Trip } from '@/lib/types';
+import { GuessAmount, GuessRange } from './Guess';
 import { LineBadge, MODE_LABEL, ModeChain, Sure } from './icons';
 import Photo from './Photo';
 import { Star } from './TripSlip';
@@ -121,7 +123,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
               {t.options.map((o, oi) => (
                 <tr key={`${o.mode}-${oi}`}>
                   <td>
-                    <ModeChain option={o} /> {oi === 0 && !o.noFare && <span className="flag">best fit</span>}
+                    <ModeChain option={o} /> {oi === 0 && <span className="flag">best fit</span>}
                     {o.legs && (
                       <ol className="legs">
                         {o.legs.map((l, k) => (
@@ -144,7 +146,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
                     <div className="muted">{o.transfers ? `${o.transfers} change${o.transfers > 1 ? 's' : ''}` : 'direct'}</div>
                   </td>
                   <td className="num">
-                    {o.noFare ? <span className="muted">No live fare</span> : <>
+                    {o.noFare ? (guessRange(o) ? <><GuessRange low={guessRange(o)![0]} high={guessRange(o)![1]} cur={cur} /><div className="num-note muted">{o.sure?.why}</div></> : <span className="muted">No live fare</span>) : <>
                     {o.source === 'live' || o.priceHigh <= o.price ? money(o.price, cur) : `${money(o.price, cur)}–${money(o.priceHigh, cur).replace(/^\D/, '')}`}
                     <div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? 'live' : 'est.'}</span><Sure sure={o.sure} /></div>
                     {o.sure && <div className="num-note muted">{o.sure.why}</div>}
@@ -171,7 +173,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
                       <div className="links">{b.option.links.slice(0, 3).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
                     </td>
                     <td className="mono" style={{ fontSize: '0.85rem' }}>{duration(b.option.outMin)}<div className="muted">{b.option.transfers ? `${b.option.transfers} chg` : 'direct'}</div></td>
-                    <td className="num">{b.option.noFare ? <span className="muted">No live fare</span> : <>{money(b.option.price + (b.option.extraEst ?? 0), cur)}<div><span className={`stamp ${b.option.source === 'live' ? 'live' : 'est'}`}>{b.option.source === 'live' ? 'live' : 'est.'}</span></div></>}</td>
+                    <td className="num">{b.option.noFare ? (guessRange(b.option) ? <GuessRange low={guessRange(b.option)![0]} high={guessRange(b.option)![1]} cur={cur} /> : <span className="muted">No live fare</span>) : <>{money(b.option.price + (b.option.extraEst ?? 0), cur)}<div><span className={`stamp ${b.option.source === 'live' ? 'live' : 'est'}`}>{b.option.source === 'live' ? 'live' : 'est.'}</span></div></>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -184,7 +186,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
             <h3>Cheaper flights?</h3>
             <div className="guide">
               {hint.noRealFare ? (
-                <span>No live fare came back for these dates (we see Ryanair{spec.live ? ' and Google’s top results' : ''}), so the flight above has no price. Other airlines may fly it: check them.</span>
+                <span>No live fare came back for these dates (we see Ryanair{spec.live ? ' and Google’s top results' : ''}), so the flight above shows only a rough estimate{hint.low ? <> (<GuessRange low={hint.low} high={hint.high} cur={cur} stamp={false} />)</> : null}. Other airlines may fly it: check them.</span>
               ) : (
                 <span>The fare listed is live, but it may not be the whole market. Other airlines could still beat it.</span>
               )}
@@ -299,7 +301,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
           <h3>What it costs</h3>
           <table className="ledger">
             <tbody>
-              <tr><td>{MODE_LABEL[t.best.mode]}, return {!t.best.noFare && <span className={`stamp ${t.best.source === 'live' ? 'live' : 'est'}`}>{t.best.source === 'live' ? 'live' : 'est.'}</span>}</td><td className="num">{t.best.noFare ? <span className="muted">No live fare</span> : money(t.best.price, cur)}</td></tr>
+              <tr><td>{MODE_LABEL[t.best.mode]}, return {!t.best.noFare && <span className={`stamp ${t.best.source === 'live' ? 'live' : 'est'}`}>{t.best.source === 'live' ? 'live' : 'est.'}</span>}</td><td className="num">{t.best.noFare ? (guessRange(t.best) ? <GuessRange low={guessRange(t.best)![0]} high={guessRange(t.best)![1]} cur={cur} /> : <span className="muted">No live fare</span>) : money(t.best.price, cur)}</td></tr>
               {t.best.extraEst ? <tr><td>Other legs (transfers, ferry) <span className="stamp est">est.</span><div className="muted" style={{ fontSize: '0.78rem' }}>{t.best.legs?.filter((l) => l.mode !== t.best.mode).map((l) => l.note).join(' · ')}</div></td><td className="num">{money(t.best.extraEst, cur)}</td></tr> : null}
               <tr>
                 <td>Beds · {c.nights} night{c.nights === 1 ? '' : 's'}, {STAY_LABEL[spec.stayStyle]}<div className="muted" style={{ fontSize: '0.78rem' }}>{spec.stayStyle === 'free' ? 'staying with friends' : `about ${money(r.bed, cur)} a night`}{t.best.overnight ? ' · one night on the move' : ''}</div></td>
@@ -323,12 +325,12 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
               </tr>
               <tr><td>Getting around<div className="muted" style={{ fontSize: '0.78rem' }}>metro, buses, about {money(r.local, cur)} a day</div></td><td className="num">{money(c.local, cur)}</td></tr>
               {spec.includeSights && <tr><td>Sights & activities<div className="muted" style={{ fontSize: '0.78rem' }}>one paid thing a day, about {money(r.sights, cur)}</div></td><td className="num">{money(c.sights, cur)}</td></tr>}
-              <tr className="total"><td>{t.best.noFare ? 'Per person, without travel' : 'Per person'}</td><td className="num">{money(t.best.noFare ? t.stayCost : t.total, cur)}</td></tr>
-              {spec.travellers > 1 && !t.best.noFare && <tr><td>For {spec.travellers} of you</td><td className="num">{money(t.total * spec.travellers, cur)}</td></tr>}
+              <tr className="total"><td>{t.best.noFare ? 'Per person, with a rough flight estimate' : 'Per person'}</td><td className="num">{t.best.noFare ? <GuessAmount usd={t.total} cur={cur} /> : money(t.total, cur)}</td></tr>
+              {spec.travellers > 1 && <tr><td>For {spec.travellers} of you</td><td className="num">{t.best.noFare ? <GuessAmount usd={t.total * spec.travellers} cur={cur} stamp={false} /> : money(t.total * spec.travellers, cur)}</td></tr>}
             </tbody>
           </table>
           <p className="muted" style={{ fontSize: '0.78rem', margin: 0 }}>
-            “live” prices are real fares (Ryanair, Google Flights, FlixBus). Everything stamped “est.” and every stay line is an estimate built from local price levels. Change where you sleep and how you eat in 05 Money.
+            “live” prices are real fares (Ryanair, Google Flights, FlixBus). A dashed “rough estimate” is a distance-based guess where no live flight fare was found. Everything stamped “est.” and every stay line is an estimate built from local price levels. Change where you sleep and how you eat in 05 Money.
           </p>
         </section>
       </aside>

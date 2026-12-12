@@ -3,6 +3,7 @@
 // at all ("No live fare" plus search links) and is left out of totals and price sorting.
 // Ground modes start as estimates and get swapped for real fares (e.g. FlixBus) when a provider has them.
 import { flightHint } from './airlines';
+import { guessRange, travelPrice, typicalLowFare } from './guess';
 import { airport, matchPlace, nearestAirports } from './catalog';
 import { sureness } from './confidence';
 import { costTotal, stayCosts } from './costs';
@@ -90,14 +91,11 @@ function interestOf(d: Destination, spec: SearchSpec, month: number): { score: n
 function effort(o: Option, spec: SearchSpec): number {
   const w = spec.weights;
   const perHour = 3 + 18 * (w.time / Math.max(0.1, w.price + w.time));
-  // options without a price can never be the best one
-  if (o.noFare) return NO_FARE_EFFORT;
-  // real prices get a small edge over guesses
-  return o.price + (o.extraEst ?? 0) + (o.outMin / 60) * perHour * 2 + o.transfers * 4 * (0.5 + w.comfort) - (o.source === 'live' ? 3 : 0);
+  // a rough estimate carries an uncertainty penalty, so live-priced trips rank ahead at similar cost
+  const price = travelPrice(o);
+  const doubt = o.noFare ? 12 + price * 0.12 : 0;
+  return price + (o.extraEst ?? 0) + (o.outMin / 60) * perHour * 2 + o.transfers * 4 * (0.5 + w.comfort) - (o.source === 'live' ? 3 : 0) + doubt;
 }
-
-/** sorts priceless options after every priced one (finite so sort comparisons stay valid) */
-const NO_FARE_EFFORT = 1e9;
 
 const MODE_WORD: Record<Mode, string> = { flight: 'air', train: 'train', bus: 'coach', ferry: 'ferry', rideshare: 'rideshare', drive: 'car' };
 
@@ -107,8 +105,8 @@ function whyBlocked(o: Option, spec: SearchSpec): string | null {
   if (h > 0) return `${Math.ceil(h * 2) / 2} h over your journey limit`;
   if (o.transfers > spec.maxTransfers) return `${o.transfers} changes (you allow ${spec.maxTransfers})`;
   if (!spec.overnight && o.overnight) return 'travels overnight';
-  const price = o.price + (o.extraEst ?? 0);
-  if (!o.noFare && spec.budgetTransport != null && price > spec.budgetTransport) return `${money(price - spec.budgetTransport, spec.currency)} over your travel budget`;
+  const price = travelPrice(o) + (o.extraEst ?? 0);
+  if (spec.budgetTransport != null && price > spec.budgetTransport) return `${money(price - spec.budgetTransport, spec.currency)} over your travel budget`;
   // per-mode limits ("no more than 4 h on a coach"), checked leg by leg where legs are known
   const lim = spec.modeMaxHours ?? {};
   const parts: { mode: Mode; min: number }[] = o.legs?.length
@@ -190,10 +188,14 @@ function flightOption(f: FlightFare, leg: Leg, w: TripWindow, spec: SearchSpec):
 }
 
 /**
- * No live source has a fare for this route and these dates. The option carries no price
- * (price is 0 and must be ignored when noFare is set): it only points to where to look.
+ * No live source has a fare for this route and these dates. The option has no real price
+ * (noFare, price 0); it carries a rough distance-based range that is always shown as a guess,
+ * nudged up for late booking and Friday departures.
  */
-function noFareOption(leg: Leg, w: TripWindow): Option {
+function noFareOption(leg: Leg, w: TripWindow, leadDays: number): Option {
+  const { low, high } = typicalLowFare(leg.km);
+  const lead = leadDays < 7 ? 1.5 : leadDays < 21 ? 1.15 : 1;
+  const dow = weekday(w.depart) === 5 ? 1.1 : 1;
   const air = Math.round((leg.km / 780) * 60 + 35);
   return {
     mode: 'flight',
@@ -203,10 +205,12 @@ function noFareOption(leg: Leg, w: TripWindow): Option {
     price: 0,
     priceHigh: 0,
     noFare: true,
+    guessLow: Math.round(low * lead * dow),
+    guessHigh: Math.round(high * lead * dow),
     source: 'estimate',
     overnight: false,
     carrier: 'No live fare',
-    note: `No live fare for these dates. Check the links for ${w.depart} to ${w.ret}.`,
+    note: 'No live fare for these dates. Rough range from typical fares for the distance: check the links for the real price.',
     path: airPath(leg, leg.fromAir, leg.toAir),
     links: linksFor('flight', { ...leg, fromAir: leg.fromAir, toAir: leg.toAir }),
   };
@@ -279,8 +283,7 @@ export function settleTrip(t: Trip, spec: SearchSpec): boolean {
   const blocked = t.options.map((o) => ({ option: o, why: whyBlocked(o, spec) })).filter((b): b is { option: Option; why: string } => b.why !== null);
   t.blocked = [...(t.blocked ?? []).filter((b) => !t.options.includes(b.option)), ...blocked];
   t.options = t.options.filter((o) => keepOption(o, spec));
-  // a trip needs at least one option with a price; priceless ones sort last and are listed only as pointers
-  if (!t.options.some((o) => !o.noFare)) return false;
+  if (!t.options.length) return false;
   t.options.sort((a, b) => effort(a, spec) - effort(b, spec));
   const best = t.options[0];
   // a night journey doubles as a bed, so it costs fewer hours on the ground
@@ -292,7 +295,7 @@ export function settleTrip(t: Trip, spec: SearchSpec): boolean {
   const nightsPaid = Math.max(0, t.window.nights - (best.overnight ? 1 : 0));
   t.costs = stayCosts(t.dest, nightsPaid, Math.max(t.hoursThere, 4), spec);
   t.stayCost = costTotal(t.costs);
-  t.total = best.price + (best.extraEst ?? 0) + t.stayCost;
+  t.total = travelPrice(best) + (best.extraEst ?? 0) + t.stayCost;
   if (spec.budgetTotal != null && t.total > spec.budgetTotal) return false;
   return true;
 }
@@ -316,7 +319,7 @@ export function nearReasons(t: Trip, spec: SearchSpec): string[] {
   const r: string[] = [];
   const usd = (v: number) => money(v, spec.currency);
   if (spec.budgetTotal != null && t.total > spec.budgetTotal) r.push(`${usd(t.total - spec.budgetTotal)} over your all-in budget`);
-  const travel = t.best.price + (t.best.extraEst ?? 0);
+  const travel = travelPrice(t.best) + (t.best.extraEst ?? 0);
   if (spec.budgetTransport != null && travel > spec.budgetTransport) r.push(`${usd(travel - spec.budgetTransport)} over your travel budget`);
   const h = t.best.outMin / 60 - spec.maxLegHours;
   if (h > 0) r.push(`${Math.ceil(h * 2) / 2} h longer than your journey limit`);
@@ -420,7 +423,7 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
           const ff = gate ? flyFerryOption(flightFare, gate, dest, leg, w, spec) : null;
           options.unshift(ff ?? flightOption(flightFare, leg, w, spec));
         } else if (flightPossible) {
-          options.push(noFareOption(leg, w));
+          options.push(noFareOption(leg, w, daysBetween(today, w.depart)));
         }
         // islands: fly to a nearby mainland gateway with a real fare, then the ferry
         if (spec.modes.flight && spec.modes.ferry && !flightFare && dest.land !== originLand) {
@@ -457,10 +460,10 @@ function searchCore(spec: SearchSpec, input: SearchInput): SearchResult {
           if (prev) alts.splice(alts.indexOf(prev), 1);
           const chainOf = (o: Option) => (o.legs?.map((l) => l.mode) ?? [o.mode]).filter((m, i, a) => i === 0 || a[i - 1] !== m);
           alts.push({
-            window: w, mode: t.best.mode, price: t.best.price, total: t.total, source: t.best.source,
+            window: w, mode: t.best.mode, price: travelPrice(t.best), total: t.total, source: t.best.source, ...(t.best.noFare ? { guess: true } : {}),
             ways: [
-              ...t.options.filter((o) => !o.noFare).map((o) => ({ chain: chainOf(o), price: o.price + (o.extraEst ?? 0), outMin: o.outMin, source: o.source, ok: true })),
-              ...(t.blocked ?? []).filter((b) => !b.option.noFare).map((b) => ({ chain: chainOf(b.option), price: b.option.price + (b.option.extraEst ?? 0), outMin: b.option.outMin, source: b.option.source, ok: false })),
+              ...t.options.map((o) => ({ chain: chainOf(o), price: travelPrice(o) + (o.extraEst ?? 0), outMin: o.outMin, source: o.source, ok: true, ...(o.noFare ? { guess: true, range: guessRange(o) ?? undefined } : {}) })),
+              ...(t.blocked ?? []).map((b) => ({ chain: chainOf(b.option), price: travelPrice(b.option) + (b.option.extraEst ?? 0), outMin: b.option.outMin, source: b.option.source, ok: false, ...(b.option.noFare ? { guess: true, range: guessRange(b.option) ?? undefined } : {}) })),
             ],
           });
         }
@@ -508,7 +511,7 @@ export function applyGroundFare(t: Trip, fare: GroundFare, spec: SearchSpec): bo
   if (!ok) t.options = before;
   const alt = t.alts.find((a) => a.window.depart === t.window.depart && a.window.ret === t.window.ret);
   if (ok && alt) {
-    Object.assign(alt, { mode: t.best.mode, price: t.best.price, total: t.total, source: t.best.source });
+    Object.assign(alt, { mode: t.best.mode, price: travelPrice(t.best), total: t.total, source: t.best.source, guess: t.best.noFare ? true : undefined });
     // the date-by-way table should show the real fare too
     alt.ways = [
       ...(alt.ways ?? []).filter((w) => !(w.chain.length === 1 && w.chain[0] === fare.mode)),
@@ -559,7 +562,8 @@ export function scoreTrips(trips: Trip[], spec: SearchSpec, month: number) {
       w.interest * it.score +
       w.hoursThere * norm(there, t.hoursThere, false) +
       w.comfort * comfort;
-    t.score = Math.round((100 * s) / sum);
+    // a rough estimate ranks a little behind a real fare at the same cost
+    t.score = Math.max(0, Math.round((100 * s) / sum) - (t.best.noFare ? 4 : 0));
     const reasons: string[] = [];
     if (t.total === minTotal) reasons.push('cheapest overall');
     if (t.best.source === 'live') reasons.push(`real ${t.best.mode === 'flight' ? 'fare' : `${t.best.carrier ?? ''} fare`}`.replace('  ', ' '));
@@ -577,7 +581,7 @@ export function scoreTrips(trips: Trip[], spec: SearchSpec, month: number) {
 export function sortTrips(trips: Trip[], key: SearchSpec['sort']) {
   const by: Record<SearchSpec['sort'], (t: Trip) => number> = {
     score: (t) => -t.score,
-    price: (t) => t.best.price,
+    price: (t) => travelPrice(t.best),
     total: (t) => t.total,
     time: (t) => t.best.outMin,
     hoursThere: (t) => -t.hoursThere,

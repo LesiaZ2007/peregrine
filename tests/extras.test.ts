@@ -3,6 +3,7 @@ import { flightHint } from '@/lib/airlines';
 import { costTotal, stayCosts } from '@/lib/costs';
 import { DEST_BY_ID } from '@/lib/catalog';
 import { tripBrief } from '@/lib/brief';
+import { travelPrice } from '@/lib/guess';
 import { starsRows } from '@/lib/exporter';
 import { migrateStored } from '@/lib/migrate';
 import { applyGroundFare, relaxSpec, runSearch } from '@/lib/search';
@@ -61,7 +62,8 @@ describe('flight guidance', () => {
     expect(hint.airlines.length).toBeGreaterThan(0);
     expect(hint.airlines.some((a) => a.startsWith('Ryanair'))).toBe(false);
     expect(hint.links.length).toBeGreaterThan(0);
-    expect(Object.keys(hint).sort()).toEqual(['airlines', 'links', 'noRealFare']);
+    expect(Object.keys(hint).sort()).toEqual(['airlines', 'high', 'links', 'low', 'noRealFare']);
+    expect(hint.low).toBeLessThan(hint.high);
   });
 
   it('still guides when there is no real fare, and stays quiet for short hops', () => {
@@ -235,54 +237,69 @@ describe('fares and dates', () => {
   });
 });
 
-describe('no estimated flight price reaches users', () => {
-  it('chat context for a trip without a live fare shows no flight price', () => {
+describe('flight guesses are only ever labeled guesses', () => {
+  const noFareTrip = () => {
     const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: { ...DEFAULT_WHEN, kind: 'exact', depart: '2026-11-20', ret: '2026-11-22' }, maxLegHours: 40 }), { today: TODAY });
-    const t = r.trips[0];
+    return JSON.parse(JSON.stringify(r.trips[0])) as Trip;
+  };
+  // the shape saved before flights stopped being guessed: a priced, "estimated" flight
+  const oldStar = (t: Trip, onlyFlight: boolean): Trip => {
+    const f = t.options.find((o) => o.mode === 'flight')!;
+    const old: Option = { ...f, noFare: undefined, guessLow: undefined, guessHigh: undefined, price: 60, priceHigh: 100, source: 'estimate', carrier: 'Budget airlines (estimate)' };
+    return { ...t, options: onlyFlight ? [old] : [old, ...t.options.filter((o) => o.mode !== 'flight')], best: old, total: 60 + t.stayCost } as Trip;
+  };
+
+  it('chat context marks a no-live-fare flight as a rough estimate, never as live', () => {
+    const t = noFareTrip();
     const text = tripBrief(t, 'USD');
     expect(t.flightHint?.noRealFare).toBe(true);
-    expect(text).toContain('no live fare');
-    expect(text).not.toMatch(/typical cheap flight/);
-    expect(text).not.toMatch(/flight \$\d/);
+    expect(text).toContain('rough estimate, no live fare');
+    const flightPart = text.split('; ').filter((x) => x.startsWith('flight')).join(' ');
+    expect(flightPart).toContain('≈');
+    expect(flightPart.replace(/no live fare/g, '')).not.toMatch(/\blive\b/);
   });
 
-  it('old saved trips lose their estimated flight prices on load', () => {
-    const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: { ...DEFAULT_WHEN, kind: 'exact', depart: '2026-11-20', ret: '2026-11-22' }, maxLegHours: 40 }), { today: TODAY });
-    const t = JSON.parse(JSON.stringify(r.trips[0])) as Trip;
-    const flightIdx = t.options.findIndex((o) => o.mode === 'flight');
-    // shape from before the change: a priced, estimated flight that was the best way
-    const old: Option = { ...t.options[flightIdx], noFare: undefined, price: 50, priceHigh: 90, source: 'estimate', carrier: 'Budget airlines (estimate)' };
-    const cheap = { ...old, price: 1 };
-    const trip = { ...t, options: [cheap, ...t.options.filter((o) => o.mode !== 'flight')], best: cheap, total: 1 + t.stayCost, flightHint: { low: 40, high: 90, cheaperLikely: false, airlines: [], noRealFare: true, links: [] } } as unknown as Trip;
-    const out = migrateStored('pg:saved', [{ key: 'k', savedAt: 'x', trip, currency: 'USD' }]) as { trip: Trip }[];
-    expect(out).toHaveLength(1);
+  it('old saved trips turn their estimated flight into a labeled rough range on load', () => {
+    const t = noFareTrip();
+    const out = migrateStored('pg:saved', [{ key: 'k', savedAt: 'x', trip: oldStar(t, false), currency: 'USD' }]) as { trip: Trip }[];
     const m = out[0].trip;
-    expect(m.best.mode).not.toBe('flight');
-    expect(m.total).toBe(m.best.price + (m.best.extraEst ?? 0) + m.stayCost);
     const f = m.options.find((o) => o.mode === 'flight')!;
     expect(f.noFare).toBe(true);
     expect(f.price).toBe(0);
-    expect(m.flightHint).not.toHaveProperty('low');
+    expect(f.guessLow).toBeGreaterThan(0);
+    expect(f.guessHigh).toBeGreaterThan(f.guessLow!);
+    expect(f.carrier).toBe('No live fare');
+    expect(m.total).toBe(travelPrice(m.best) + (m.best.extraEst ?? 0) + m.stayCost);
+    expect(m.flightHint).not.toHaveProperty('cheaperLikely');
     const plan = migrateStored('pg:plan', [{ depart: 'a', ret: 'b', tripKey: 'x', status: 'trip', checked: { price: 40, total: 90, mode: 'flight', source: 'estimate', at: 'z' } }]) as { checked: unknown }[];
     expect(plan[0].checked).toBeNull();
   });
 
-  it('keeps a starred trip whose only way was an estimated flight, with no price', () => {
-    const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: { ...DEFAULT_WHEN, kind: 'exact', depart: '2026-11-20', ret: '2026-11-22' }, maxLegHours: 40 }), { today: TODAY });
-    const t = JSON.parse(JSON.stringify(r.trips[0])) as Trip;
-    const f = t.options.find((o) => o.mode === 'flight')!;
-    const old: Option = { ...f, noFare: undefined, price: 60, priceHigh: 100, source: 'estimate', carrier: 'Budget airlines (estimate)' };
-    const trip = { ...t, options: [old], best: old, total: 60 + t.stayCost } as Trip;
+  it('keeps a starred trip whose only way was an estimated flight, as a rough estimate in CSV and chat', () => {
+    const t = noFareTrip();
+    const trip = oldStar(t, true);
     const saved = migrateStored('pg:saved', [{ key: 'k', savedAt: '2026-11-01T00:00:00Z', trip, currency: 'USD' }]) as { key: string; savedAt: string; trip: Trip; currency: 'USD' }[];
     expect(saved).toHaveLength(1);
-    expect(saved[0].trip.best.noFare).toBe(true);
-    expect(saved[0].trip.total).toBe(trip.stayCost);
-    // the compare list may drop it, but a star never disappears
-    expect(migrateStored('pg:compare', [trip])).toHaveLength(0);
+    const m = saved[0].trip;
+    expect(m.best.noFare).toBe(true);
+    expect(m.total).toBe(travelPrice(m.best) + m.stayCost);
+    // the compare list keeps it too
+    expect(migrateStored('pg:compare', [trip])).toHaveLength(1);
     const [, row] = starsRows(saved, 'USD');
-    expect(row).toContain('no live fare');
-    expect(row[5]).toBe('');
-    expect(row[8]).toBe('');
-    expect(tripBrief(saved[0].trip, 'USD')).not.toMatch(/total \$|best: flight \$/);
+    expect(row).toContain('rough estimate');
+    expect(String(row[5])).toMatch(/^≈/);
+    expect(String(row[8])).toMatch(/^≈/);
+    expect(tripBrief(m, 'USD')).toContain('rough estimate');
+  });
+
+  it('a live-priced trip outranks a guessed one at the same cost', () => {
+    const live = { from: 'MAD', depart: '2026-11-20', ret: '2026-11-22', toAirport: 'LIS', name: 'Lisbon', country: 'Portugal', lat: 38.77, lon: -9.13, stops: 0, carrier: 'Ryanair FR1', link: 'x', source: 'Ryanair' as const };
+    const only = { train: false, bus: false, rideshare: false, ferry: false, drive: false, flight: true };
+    const base = spec({ scope: 'places', places: ['lisbon'], modes: only, maxLegHours: 40, when: { ...DEFAULT_WHEN, kind: 'exact', depart: '2026-11-20', ret: '2026-11-22' } });
+    const guessed = runSearch(base, { today: TODAY }).trips[0];
+    const mid = travelPrice(guessed.best);
+    const priced = runSearch(base, { today: TODAY, flights: [{ ...live, priceUsd: mid }] }).trips[0];
+    expect(priced.best.noFare).toBeFalsy();
+    expect(priced.score).toBeGreaterThanOrEqual(guessed.score);
   });
 });

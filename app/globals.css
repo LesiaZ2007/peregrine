@@ -21,6 +21,8 @@
   --on-ink: #f2f3ed;
   --ok: #1f7a3a;
   --warn: #9a4a12;
+  /* rough estimates (no live fare): a muted slate, distinct from live green and est. grey */
+  --guess: #4d6a94;
 
   --m-flight: #a3105c;
   --m-train: #1d4f91;
@@ -47,6 +49,7 @@
     --ink: #e8ebe3;
     --ink-2: #b5bcb5;
     --ink-3: #7e8891;
+    --guess: #93aed6;
     --rule: #283541;
     --rule-2: #3e4d5a;
     --grid: rgba(232, 235, 227, 0.045);
@@ -74,6 +77,7 @@
   --ink: #e8ebe3;
   --ink-2: #b5bcb5;
   --ink-3: #7e8891;
+    --guess: #93aed6;
   --rule: #283541;
   --rule-2: #3e4d5a;
   --grid: rgba(232, 235, 227, 0.045);
@@ -237,6 +241,10 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 }
 .stamp.live { color: var(--ok); }
 .stamp.est { color: var(--ink-3); }
+/* rough estimate, no live fare: own color and a dashed edge so it never reads as live or est. */
+.stamp.guess { color: var(--guess); border-style: dashed; }
+.guess { color: var(--guess); }
+.guess .mono, .guess b { color: var(--guess); text-decoration: underline dashed 1px; text-underline-offset: 3px; }
 
 /* ── planner layout ───────────────────────────────── */
 .planner {

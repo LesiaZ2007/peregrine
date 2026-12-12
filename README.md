@@ -27,7 +27,7 @@ Find cheap, interesting trips from wherever you are — by train, coach, plane, 
 
 | Mode | Prices | Source |
 |---|---|---|
-| Flight | Real fares only, where Ryanair or Google has one. Without a live fare no price is shown, just search links and airlines to check. | Ryanair fare finder (free, no key); Google Flights via SerpApi's free plan (optional) |
+| Flight | Real fares only, where Ryanair or Google has one. Without a live fare a rough range for the distance is shown, marked "rough estimate" in its own color, with search links and airlines to check. | Ryanair fare finder (free, no key); Google Flights via SerpApi's free plan (optional) |
 | Coach | Real for the leading results and on demand; estimated otherwise | FlixBus (free, no key) |
 | Train | Estimated, with real timetables on demand | Transitous (free, open data) for timetables |
 | Ferry, rideshare, drive | Estimated | Links to Ferryhopper, BlaBlaCar, Google Maps, Rome2rio |

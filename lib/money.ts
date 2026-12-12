@@ -42,3 +42,14 @@ export function duration(min: number): string {
   if (!h) return `${m}m`;
   return m ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h`;
 }
+
+/** "≈ $80–140": a rough range, always shown with the "rough estimate" stamp. */
+export function guessText(low: number, high: number, cur: Currency): string {
+  const a = money(low, cur);
+  const b = money(high, cur).replace(/^\D+/, '');
+  return `≈ ${a}–${b}`;
+}
+/** "≈ $120": one rough amount (e.g. an all-in total that includes a guessed flight). */
+export function guessAmount(usd: number, cur: Currency): string {
+  return `≈ ${money(usd, cur)}`;
+}

@@ -4,13 +4,15 @@ import { useMemo, useRef, useState } from 'react';
 import { chatContext } from '@/lib/brief';
 import { shortDay, tripWindows, localToday } from '@/lib/dates';
 import { exportBackup, exportPlanCsv, exportPlanIcs, exportStarsCsv, importBackup } from '@/lib/exporter';
-import { duration, money } from '@/lib/money';
+import { guessRange, travelPrice } from '@/lib/guess';
+import { duration, guessAmount, guessText, money } from '@/lib/money';
 import { DEFAULT_SPEC, encodeSpec, normalizeSpec } from '@/lib/spec';
 import { EMPTY_IDS, EMPTY_PLAN, EMPTY_PRESETS, K, useStored, type PlanSlot, type SavedPreset } from '@/lib/store';
 import type { SearchResult, SearchSpec, Trip, TripWindow } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
 import ChatDock from './ChatDock';
 import { LineBadge, ModeChain } from './icons';
+import { GuessAmount } from './Guess';
 import Photo from './Photo';
 import TripSheet from './TripSheet';
 import { Star } from './TripSlip';
@@ -64,7 +66,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
     const r = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, today: localToday() }) });
     if (!r.ok) throw new Error(`Search failed (${r.status})`);
     const j = (await r.json()) as SearchResult;
-    return [...j.trips, ...j.near].sort((a, b) => Number(!!a.best.noFare) - Number(!!b.best.noFare) || a.total - b.total);
+    return [...j.trips, ...j.near].sort((a, b) => a.total + (a.best.noFare ? 10 : 0) - (b.total + (b.best.noFare ? 10 : 0)));
   }
 
   async function checkPrice(w: TripWindow, id: string) {
@@ -95,17 +97,28 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
   }
 
   const planned = windows.map((w) => ({ w, slot: slotFor(w) })).filter(({ slot }) => slot.status === 'trip' && slot.tripKey && byId.has(slot.tripKey));
-  // weekends whose trip has no live fare are left out of the sums (and counted below)
-  const noPrice = (slot: PlanSlot) => !slot.checked && !!byId.get(slot.tripKey!)!.best.noFare;
-  const unpriced = planned.filter(({ slot }) => noPrice(slot)).length;
-  const seasonTotal = planned.reduce((sum, { slot }) => sum + (noPrice(slot) ? 0 : slot.checked?.total ?? byId.get(slot.tripKey!)!.total), 0);
-  const seasonTravel = planned.reduce((sum, { slot }) => sum + (noPrice(slot) ? 0 : slot.checked?.price ?? byId.get(slot.tripKey!)!.best.price), 0);
+  // weekends whose trip has no live fare count with a rough flight estimate, and the sums say so
+  // what one weekend shows: a checked price, else that weekend's search result, else the trip's best
+  const infoFor = (w: TripWindow, slot: PlanSlot) => {
+    const t = slot.tripKey ? byId.get(slot.tripKey) : undefined;
+    const alt = t?.alts.find((a) => a.window.depart === w.depart);
+    return {
+      t, alt,
+      price: slot.checked?.price ?? alt?.price ?? (t ? travelPrice(t.best) : undefined),
+      total: slot.checked?.total ?? alt?.total ?? t?.total,
+      rough: !slot.checked && (alt ? !!alt.guess : !!t?.best.noFare),
+    };
+  };
+  const infos = planned.map(({ w, slot }) => infoFor(w, slot));
+  const guessed = infos.filter((i) => i.rough).length;
+  const seasonTotal = infos.reduce((sum, i) => sum + (i.total ?? 0), 0);
+  const seasonTravel = infos.reduce((sum, i) => sum + (i.price ?? 0), 0);
 
   const planText = windows
     .map((w) => {
       const s = slotFor(w);
       const t = s.tripKey ? byId.get(s.tripKey) : undefined;
-      return `${w.label}: ${s.status === 'home' ? 'staying put' : t ? `${t.dest.name}${s.checked ? ` checked ${m(s.checked.total)} all in (${s.checked.source})` : t.best.noFare ? ' (no live fare, search again)' : ` about ${m(t.total)} from search`}` : 'open'}${busyDays.has(w.depart) || busyDays.has(w.ret) ? ' (has a busy day)' : ''}`;
+      return `${w.label}: ${s.status === 'home' ? 'staying put' : t ? `${t.dest.name}${s.checked ? ` checked ${m(s.checked.total)} all in (${s.checked.source})` : infoFor(w, s).rough ? ` about ${guessAmount(infoFor(w, s).total ?? t.total, cur)} (rough estimate, no live fare)` : ` about ${m(infoFor(w, s).total ?? t.total)} from search`}` : 'open'}${busyDays.has(w.depart) || busyDays.has(w.ret) ? ' (has a busy day)' : ''}`;
     })
     .join('\n');
 
@@ -137,11 +150,8 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
             <tbody>
               {windows.map((w) => {
                 const s = slotFor(w);
-                const t = s.tripKey ? byId.get(s.tripKey) : undefined;
-                const alt = t?.alts.find((a) => a.window.depart === w.depart);
-                const price = s.checked?.price ?? alt?.price ?? (t?.best.noFare ? undefined : t?.best.price);
-                const total = s.checked?.total ?? alt?.total ?? (t?.best.noFare ? undefined : t?.total);
-                const src = s.checked ? `${s.checked.source === 'live' ? 'live' : 'est.'}, checked for these dates` : alt ? 'from your search' : t ? 'from another weekend; check' : '';
+                const { t, alt, price, total, rough } = infoFor(w, s);
+                const src = rough ? 'rough estimate, no live fare' : s.checked ? `${s.checked.source === 'live' ? 'live' : 'est.'}, checked for these dates` : alt ? 'from your search' : t ? 'from another weekend; check' : '';
                 const hasBusy = [...busyDays].some((d) => d >= w.depart && d <= w.ret);
                 const c = cands[w.depart];
                 return (
@@ -166,7 +176,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                         <option value="__home">Staying put</option>
                         {starredTrips.map((x) => <option key={x.dest.id} value={x.dest.id}>★ {x.dest.name}</option>)}
                       </select>
-                      {t && <div style={{ marginTop: 6 }}><LineBadge mode={(s.checked?.mode as Trip['best']['mode']) ?? alt?.mode ?? t.best.mode} /> <span className="muted" style={{ fontSize: '0.78rem' }}>{src}</span></div>}
+                      {t && <div style={{ marginTop: 6 }}><LineBadge mode={(s.checked?.mode as Trip['best']['mode']) ?? alt?.mode ?? t.best.mode} /> <span className={rough ? 'guess' : 'muted'} style={{ fontSize: '0.78rem' }}>{src}</span></div>}
                       {s.note && <div className="near-why" style={{ fontSize: '0.78rem', marginTop: 4 }}>{s.note}</div>}
                       {c && (
                         <div className="cands">
@@ -177,7 +187,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                             <div className="cand" key={x.key}>
                               <span><b>{x.dest.name}</b>{x.nearMiss?.length ? <span className="near-why" style={{ fontSize: '0.75rem' }}> · outside: {x.nearMiss[0]}</span> : null}</span>
                               <span><ModeChain option={x.best} /> <span className="mono">{duration(x.best.outMin)}</span></span>
-                              <span className="mono">{x.best.noFare ? 'no live fare' : <>{m(x.total)} <span className={`stamp ${x.best.source === 'live' ? 'live' : 'est'}`}>{x.best.source === 'live' ? 'live' : 'est.'}</span></>}</span>
+                              <span className="mono">{x.best.noFare ? <GuessAmount usd={x.total} cur={cur} /> : <>{m(x.total)} <span className={`stamp ${x.best.source === 'live' ? 'live' : 'est'}`}>{x.best.source === 'live' ? 'live' : 'est.'}</span></>}</span>
                               <span className="row" style={{ gap: 4 }}>
                                 <button className="btn small" onClick={() => setSlot(w, { status: 'trip', tripKey: x.dest.id, checked: x.best.noFare ? null : { price: x.best.price, total: x.total, mode: x.best.mode, source: x.best.source, at: new Date().toISOString() }, note: x.nearMiss?.length ? `outside your settings: ${x.nearMiss.join('; ')}` : undefined })}>Choose</button>
                                 <button className="btn small ghost" onClick={() => acts.toggleCompare(x)}>{acts.inCompare(x) ? '✓ cmp' : '+ cmp'}</button>
@@ -188,8 +198,8 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                         </div>
                       )}
                     </td>
-                    <td className="num">{price != null && s.status === 'trip' ? m(price) : '—'}</td>
-                    <td className="num">{total != null && s.status === 'trip' ? m(total) : '—'}</td>
+                    <td className={`num${rough && s.status === 'trip' ? ' guess' : ''}`}>{price != null && s.status === 'trip' ? (rough ? guessAmount(price, cur) : m(price)) : '—'}</td>
+                    <td className={`num${rough && s.status === 'trip' ? ' guess' : ''}`}>{total != null && s.status === 'trip' ? (rough ? guessAmount(total, cur) : m(total)) : '—'}</td>
                     <td>
                       <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
                         {t && <button className="btn small" disabled={busy[w.depart]} onClick={() => checkPrice(w, t.dest.id)}>{busy[w.depart] ? 'Checking…' : 'Check price'}</button>}
@@ -204,8 +214,8 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
               <tr>
                 <td>{planned.length} trip{planned.length === 1 ? '' : 's'} planned</td>
                 <td className="span2 muted" style={{ fontWeight: 400, fontSize: '0.8rem' }}>Unchecked weekends use prices from your last search.</td>
-                <td className="num">{m(seasonTravel)}{unpriced > 0 && <div className="muted" style={{ fontSize: '0.72rem' }}>{unpriced} with no live fare, not counted</div>}</td>
-                <td className="num">{m(seasonTotal)}</td>
+                <td className={`num${guessed ? ' guess' : ''}`}>{guessed ? guessAmount(seasonTravel, cur) : m(seasonTravel)}{guessed > 0 && <div style={{ fontSize: '0.72rem' }}>incl. {guessed} rough estimate{guessed === 1 ? '' : 's'}</div>}</td>
+                <td className={`num${guessed ? ' guess' : ''}`}>{guessed ? guessAmount(seasonTotal, cur) : m(seasonTotal)}</td>
                 <td />
               </tr>
             </tfoot>
@@ -229,9 +239,9 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                 <div className="row" style={{ marginTop: 6, gap: 8 }}>
                   <ModeChain option={t.best} />
                   <span className="mono" style={{ fontSize: '0.82rem' }}>
-                    {t.window.label} · {duration(t.best.outMin)} · {t.best.noFare ? 'no live fare · search again' : <>{m(t.best.price)} {t.best.source === 'live' ? 'live' : 'est.'} · {m(t.total)} all in</>}
+                    {t.window.label} · {duration(t.best.outMin)} · {t.best.noFare ? <span className="guess">{guessRange(t.best) ? guessText(...guessRange(t.best)!, cur) : 'no live fare'} · {guessAmount(t.total, cur)} all in <span className="stamp guess">rough estimate</span></span> : <>{m(t.best.price)} {t.best.source === 'live' ? 'live' : 'est.'} · {m(t.total)} all in</>}
                   </span>
-                  {t.best.noFare && !t.dest.adHoc && <Link href={`/place/${t.dest.id}`} style={{ fontSize: '0.8rem' }}>Check prices →</Link>}
+                  {t.best.noFare && !t.dest.adHoc && <Link href={`/place/${t.dest.id}`} style={{ fontSize: '0.8rem' }}>Check the real fare →</Link>}
                 </div>
                 <div className="muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>starred {new Date(savedAt).toLocaleDateString('en-US')} · prices change, check again before booking</div>
               </div>

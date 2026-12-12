@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays, tripWindows, weekday } from '@/lib/dates';
 import { estimateModes, type Leg } from '@/lib/estimate';
 import { haversine } from '@/lib/geo';
+import { travelPrice } from '@/lib/guess';
 import { applyGroundFare, planLive, runSearch } from '@/lib/search';
 import { applyPatch, decodeSpec, DEFAULT_SPEC, DEFAULT_WHEN, encodeSpec, PRESETS } from '@/lib/spec';
 import type { FlightFare, HomeBase, Mode, SearchSpec } from '@/lib/types';
@@ -166,17 +167,26 @@ describe('search', () => {
     expect(f.hoursThere).toBe(45);
   });
 
-  it('gives flights with no live fare no price, and never picks them as best', () => {
+  it('gives flights with no live fare a labeled rough range, never a real price', () => {
     const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one, maxLegHours: 40 }), { today: TODAY });
     const t = r.trips[0];
     const f = t?.options.find((o) => o.mode === 'flight');
     expect(f).toBeTruthy();
     expect(f!.noFare).toBe(true);
     expect(f!.price).toBe(0);
-    expect(t.best.noFare).toBeFalsy();
-    expect(t.options[t.options.length - 1]).toBe(f);
-    expect(t.total).toBe(t.best.price + (t.best.extraEst ?? 0) + t.stayCost);
+    expect(f!.source).not.toBe('live');
+    expect(f!.guessLow).toBeGreaterThan(0);
+    expect(f!.guessHigh).toBeGreaterThan(f!.guessLow!);
+    expect(t.total).toBe(travelPrice(t.best) + (t.best.extraEst ?? 0) + t.stayCost);
     expect(f!.links.some((l) => l.label.startsWith('Book on'))).toBe(false);
+  });
+
+  it('keeps places that can only be reached by a flight with no live fare, as a rough estimate', () => {
+    const only = { train: false, bus: false, rideshare: false, ferry: false, drive: false, flight: true };
+    const r = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one, modes: only, maxLegHours: 40 }), { today: TODAY });
+    expect(r.trips).toHaveLength(1);
+    expect(r.trips[0].best.noFare).toBe(true);
+    expect(r.trips[0].total).toBeGreaterThan(r.trips[0].stayCost);
   });
 
   it('prefers a live fare over an estimate', () => {

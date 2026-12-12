@@ -163,11 +163,14 @@ export interface Option {
   /** one-way door-to-door minutes */
   outMin: number;
   transfers: number;
-  /** return price in USD. Meaningless (0) when noFare is set: never show or add it. */
+  /** return price in USD. Meaningless (0) when noFare is set: use travelPrice() from lib/guess. */
   price: number;
   priceHigh: number;
-  /** a flight with no live fare: no price at all, only a pointer to where to look */
+  /** a flight with no live fare (no REAL price). It may carry a rough guessLow..guessHigh range. */
   noFare?: boolean;
+  /** rough distance-based range, USD return per person, only with noFare; always shown as a guess */
+  guessLow?: number;
+  guessHigh?: number;
   source: 'live' | 'estimate';
   overnight: boolean;
   carrier?: string;
@@ -219,8 +222,10 @@ export interface Trip {
   /** best price for each date window tried, for comparing dates */
   alts: {
     window: TripWindow; mode: Mode; price: number; total: number; source: Option['source'];
+    /** price is the midpoint of a rough estimate (no live fare) */
+    guess?: boolean;
     /** every way there on these dates (allowed or not), for date-by-mode price tables */
-    ways?: { chain: Mode[]; price: number; outMin: number; source: Option['source']; ok: boolean }[];
+    ways?: { chain: Mode[]; price: number; outMin: number; source: Option['source']; ok: boolean; guess?: boolean; range?: [number, number] }[];
   }[];
 }
 
@@ -234,6 +239,9 @@ export interface Costs {
 }
 
 export interface FlightHint {
+  /** rough typical cheap return range on this distance, USD: a guess, always labeled */
+  low: number;
+  high: number;
   /** budget airlines that commonly fly from your country / to theirs */
   airlines: string[];
   /** true when no real fare was found at all */
