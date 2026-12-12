@@ -134,7 +134,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
                     {o.carrier && <div style={{ fontSize: '0.8rem', marginTop: 4 }}>{o.carrier}</div>}
                     {o.note && <div className="muted" style={{ fontSize: '0.78rem', marginTop: 2 }}>{o.note}</div>}
                     <div className="links">
-                      {o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}
+                      {o.noFare ? <span className="muted">No live fare. Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}
                       {o.links.map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}
                     </div>
                   </td>
@@ -143,10 +143,12 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
                     <div className="muted">{o.transfers ? `${o.transfers} change${o.transfers > 1 ? 's' : ''}` : 'direct'}</div>
                   </td>
                   <td className="num">
+                    {o.noFare ? <span className="muted">No live fare</span> : <>
                     {o.source === 'live' || o.priceHigh <= o.price ? money(o.price, cur) : `${money(o.price, cur)}–${money(o.priceHigh, cur).replace(/^\D/, '')}`}
                     <div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? 'live' : 'est.'}</span><Sure sure={o.sure} /></div>
                     {o.sure && <div className="num-note muted">{o.sure.why}</div>}
                     {o.extraEst ? <div className="num-note muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>+ {money(o.extraEst, cur)} <span className="stamp est">est.</span><br />other legs<br /><b className="mono" style={{ color: 'var(--ink)' }}>= {money(o.price + o.extraEst, cur)}</b></div> : null}
+                    </>}
                   </td>
                 </tr>
               ))}
@@ -168,7 +170,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
                       <div className="links">{b.option.links.slice(0, 3).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
                     </td>
                     <td className="mono" style={{ fontSize: '0.85rem' }}>{duration(b.option.outMin)}<div className="muted">{b.option.transfers ? `${b.option.transfers} chg` : 'direct'}</div></td>
-                    <td className="num">{money(b.option.price + (b.option.extraEst ?? 0), cur)}<div><span className={`stamp ${b.option.source === 'live' ? 'live' : 'est'}`}>{b.option.source === 'live' ? 'live' : 'est.'}</span></div></td>
+                    <td className="num">{b.option.noFare ? <span className="muted">No live fare</span> : <>{money(b.option.price + (b.option.extraEst ?? 0), cur)}<div><span className={`stamp ${b.option.source === 'live' ? 'live' : 'est'}`}>{b.option.source === 'live' ? 'live' : 'est.'}</span></div></>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -181,7 +183,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
             <h3>Cheaper flights?</h3>
             <div className="guide">
               {hint.noRealFare ? (
-                <span>No live fare came back for these dates (we see Ryanair{spec.live ? ' and Google’s top results' : ''}), so the flight above is an estimate. Other airlines fly it: check them.</span>
+                <span>No live fare came back for these dates (we see Ryanair{spec.live ? ' and Google’s top results' : ''}), so the flight above has no price. Other airlines may fly it: check them.</span>
               ) : hint.cheaperLikely ? (
                 <span>The fare listed is above what this distance usually costs on a budget airline. Worth shopping around.</span>
               ) : (

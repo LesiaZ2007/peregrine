@@ -58,7 +58,7 @@ export default function CompareView() {
         <div style={{ display: 'grid', gap: 4 }}>
           {t.options.slice(1).map((o, i) => (
             <span key={i} className="mono" style={{ fontSize: '0.8rem' }}>
-              {(o.legs?.map((l) => MODE_LABEL[l.mode]) ?? [MODE_LABEL[o.mode]]).filter((x, k, a) => k === 0 || a[k - 1] !== x).join(' + ')} {m(o.price + (o.extraEst ?? 0))} {o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'} · {duration(o.outMin)}
+              {(o.legs?.map((l) => MODE_LABEL[l.mode]) ?? [MODE_LABEL[o.mode]]).filter((x, k, a) => k === 0 || a[k - 1] !== x).join(' + ')} {o.noFare ? 'no live fare' : `${m(o.price + (o.extraEst ?? 0))} ${o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}`} · {duration(o.outMin)}
             </span>
           ))}
           {t.options.length < 2 && <span className="muted">none</span>}

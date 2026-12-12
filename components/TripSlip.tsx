@@ -78,9 +78,9 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
             {others.map((o, i) => (
               <span key={i} className="way-chip" data-mode={o.mode} title={o.note}>
                 <ModeChain option={o} compact />
-                <b>{money(o.price + (o.extraEst ?? 0), cur)}</b>
+                <b>{o.noFare ? 'No live fare' : money(o.price + (o.extraEst ?? 0), cur)}</b>
                 <span>{duration(o.outMin)}</span>
-                <i className={o.source === 'live' ? 'live' : ''}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</i>
+                {!o.noFare && <i className={o.source === 'live' ? 'live' : ''}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</i>}
                 <Sure sure={o.sure} />
               </span>
             ))}
