@@ -19,7 +19,7 @@ function stripGuess(o: LooseOption, km: number): Option {
   return {
     ...rest,
     price: 0, priceHigh: 0, noFare: true, guessLow: low, guessHigh: high, source: 'estimate', carrier: 'No live fare',
-    note: 'No live fare for these dates. Rough range from typical fares for the distance: check the links for the real price.',
+    note: 'No live fare for these dates.',
     sure: { level: 1, why: 'rough estimate from typical fares for the distance; no live fare for these dates' },
   };
 }

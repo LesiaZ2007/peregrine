@@ -210,7 +210,7 @@ function noFareOption(leg: Leg, w: TripWindow, leadDays: number): Option {
     source: 'estimate',
     overnight: false,
     carrier: 'No live fare',
-    note: 'No live fare for these dates. Rough range from typical fares for the distance: check the links for the real price.',
+    note: 'No live fare for these dates.',
     path: airPath(leg, leg.fromAir, leg.toAir),
     links: linksFor('flight', { ...leg, fromAir: leg.fromAir, toAir: leg.toAir }),
   };
