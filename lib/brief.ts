@@ -1,21 +1,22 @@
 // Compact text versions of trips and settings, for the chat assistant.
-import { money } from './money';
+import { guessRange } from './guess';
+import { guessText, money } from './money';
 import type { Currency, SearchSpec, Trip } from './types';
 
 export function tripBrief(t: Trip, cur: Currency): string {
   const opts = t.options
-    .map((o) => `${o.legs ? o.legs.map((l) => l.mode).join('+') : o.mode} ${money(o.price, cur)}${o.extraEst ? ` + ${money(o.extraEst, cur)} est. transfers` : ''}${o.source === 'live' ? ' live' : ' est.'}${o.sure ? ` (confidence ${o.sure.level}/5)` : ''} ${Math.round(o.outMin / 6) / 10}h ${o.transfers}chg${o.overnight ? ' overnight' : ''}`)
+    .map((o) => `${o.legs ? o.legs.map((l) => l.mode).join('+') : o.mode} ${o.noFare ? (guessRange(o) ? `${guessText(...guessRange(o)!, cur)} rough estimate, no live fare` : 'no live fare') : money(o.price, cur)}${o.noFare ? '' : o.extraEst ? ` + ${money(o.extraEst, cur)} est. transfers` : ''}${o.noFare ? '' : o.source === 'live' ? ' live' : ' est.'}${o.sure ? ` (confidence ${o.sure.level}/5)` : ''} ${Math.round(o.outMin / 6) / 10}h ${o.transfers}chg${o.overnight ? ' overnight' : ''}`)
     .join('; ');
   const c = t.costs;
   return [
     `${t.dest.name} (${t.dest.country}) ${t.distanceKm}km from ${t.originLabel}`,
     `dates ${t.window.label}, ${t.window.nights} nights, ${t.hoursThere}h there`,
-    `best: ${t.best.mode} ${money(t.best.price, cur)} ${t.best.source === 'live' ? 'live' : 'est.'}`,
+    t.best.noFare ? `best: ${t.best.mode} ${guessRange(t.best) ? guessText(...guessRange(t.best)!, cur) : '?'} rough estimate, no live fare (not a real price)` : `best: ${t.best.mode} ${money(t.best.price, cur)} ${t.best.source === 'live' ? 'live' : 'est.'}`,
     `options: ${opts}`,
     `stay&food est. ${money(t.stayCost, cur)} (beds ${money(c.beds, cur)}, food ${money(c.food, cur)}, local ${money(c.local, cur)}, sights ${money(c.sights, cur)})`,
-    `total ${money(t.total, cur)} pp`,
+    t.best.noFare ? `total about ${money(t.total, cur)} pp, rough estimate because the flight has no live fare` : `total ${money(t.total, cur)} pp`,
     `tags: ${t.dest.tags.join(', ') || 'none'}`,
-    t.flightHint ? `typical cheap flight ${money(t.flightHint.low, cur)}-${money(t.flightHint.high, cur)}${t.flightHint.cheaperLikely ? ' (listed fare looks high)' : ''}` : '',
+    t.flightHint ? `flights: ${t.flightHint.noRealFare ? 'no live fare found, only a rough estimate' : 'live fare shown above'}${t.flightHint.airlines.length ? `; other airlines to check: ${t.flightHint.airlines.join(', ')}` : ''}` : '',
     t.nearMiss?.length ? `JUST OUTSIDE settings: ${t.nearMiss.join('; ')}` : '',
     `score ${t.score}/100. ${t.dest.blurb}`,
   ].filter(Boolean).join(' | ');

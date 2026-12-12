@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { applyPatch, decodeSpec, DEFAULT_SPEC, encodeSpec, normalizeSpec, PRESETS } from '@/lib/spec';
 import Link from 'next/link';
+import { travelPrice } from '@/lib/guess';
+import { localToday } from '@/lib/dates';
 import { chatContext } from '@/lib/brief';
 import { toUsd } from '@/lib/money';
 import { EMPTY_IDS, EMPTY_PRESETS, K, useStored, type SavedPreset } from '@/lib/store';
@@ -78,8 +80,11 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
     setError(null);
     try {
       const body = { ...s, visited, wishlist, beenCountries, ...(demo ? { demo: true } : {}) };
-      const r = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      if (!r.ok) throw new Error(`Search failed (${r.status})`);
+      const r = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, today: localToday() }) });
+      if (!r.ok) {
+        const j = (await r.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(j?.message ?? `Search failed (${r.status})`);
+      }
       setRes((await r.json()) as Res);
       setRanFor(JSON.stringify({ ...s, sort: 'score', currency: 'USD' }));
     } catch (e) {
@@ -122,7 +127,7 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
   const stale = res && ranFor !== sansSort(spec);
   const trips = useMemo(() => {
     const by: Record<SortKey, (t: Trip) => number> = {
-      score: (t) => -t.score, total: (t) => t.total, price: (t) => t.best.price, time: (t) => t.best.outMin,
+      score: (t) => -t.score, total: (t) => t.total, price: (t) => travelPrice(t.best), time: (t) => t.best.outMin,
       hoursThere: (t) => -t.hoursThere, distance: (t) => t.distanceKm,
     };
     return [...(res?.trips ?? [])].sort((a, b) => by[spec.sort](a) - by[spec.sort](b) || a.total - b.total);

@@ -2,7 +2,7 @@
 // Built from each place's budget "daily" figure, so every line is an estimate.
 import type { Costs, Destination, FoodStyle, StayStyle } from './types';
 
-/** share of a budget traveller's day that goes on each thing */
+/** share of a budget traveler's day that goes on each thing */
 const SPLIT = { beds: 0.42, food: 0.33, local: 0.1, sights: 0.15 };
 /** a bed costs this many times a hostel dorm bed */
 export const BED_FACTOR: Record<StayStyle, number> = { free: 0, hostel: 1, budget: 2.1, mid: 3.6 };
@@ -21,7 +21,7 @@ export interface CostPrefs {
 /** Per-person costs for a stay. `nights` you pay for, `days` you're there (part days count half). */
 export function stayCosts(d: Destination, nights: number, hoursThere: number, p: CostPrefs): Costs {
   const days = Math.max(0.5, Math.round((hoursThere / 24) * 2) / 2);
-  // rooms are shared between travellers (two to a room) except dorm beds
+  // rooms are shared between travelers (two to a room) except dorm beds
   const roomShare = p.stayStyle === 'budget' || p.stayStyle === 'mid' ? (p.travellers >= 2 ? 0.55 : 1) : 1;
   return {
     beds: Math.round(d.daily * SPLIT.beds * BED_FACTOR[p.stayStyle] * roomShare * nights),

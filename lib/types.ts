@@ -163,15 +163,19 @@ export interface Option {
   /** one-way door-to-door minutes */
   outMin: number;
   transfers: number;
+  /** return price in USD. Meaningless (0) when noFare is set: use travelPrice() from lib/guess. */
   price: number;
   priceHigh: number;
+  /** a flight with no live fare (no REAL price). It may carry a rough guessLow..guessHigh range. */
+  noFare?: boolean;
+  /** rough distance-based range, USD return per person, only with noFare; always shown as a guess */
+  guessLow?: number;
+  guessHigh?: number;
   source: 'live' | 'estimate';
   overnight: boolean;
   carrier?: string;
   stops?: number;
   note?: string;
-  /** an "other airlines, likely from …" estimate shown beside a live fare */
-  alsoLive?: boolean;
   /** how much to trust the price: 1 rough guess … 5 real fare for your dates */
   sure?: { level: 1 | 2 | 3 | 4 | 5; why: string };
   /** waypoints [lon, lat] for drawing the journey (town → airport → airport → town …) */
@@ -218,8 +222,10 @@ export interface Trip {
   /** best price for each date window tried, for comparing dates */
   alts: {
     window: TripWindow; mode: Mode; price: number; total: number; source: Option['source'];
+    /** price is the midpoint of a rough estimate (no live fare) */
+    guess?: boolean;
     /** every way there on these dates (allowed or not), for date-by-mode price tables */
-    ways?: { chain: Mode[]; price: number; outMin: number; source: Option['source']; ok: boolean }[];
+    ways?: { chain: Mode[]; price: number; outMin: number; source: Option['source']; ok: boolean; guess?: boolean; range?: [number, number] }[];
   }[];
 }
 
@@ -233,13 +239,11 @@ export interface Costs {
 }
 
 export interface FlightHint {
-  /** estimated typical low round-trip fare range on this distance, USD — guidance only */
+  /** rough typical cheap return range on this distance, USD: a guess, always labeled */
   low: number;
   high: number;
   /** budget airlines that commonly fly from your country / to theirs */
   airlines: string[];
-  /** the listed real fare is above the typical low range, so shop around */
-  cheaperLikely: boolean;
   /** true when no real fare was found at all */
   noRealFare: boolean;
   links: Link[];
@@ -261,8 +265,8 @@ export interface FlightFare {
   stops: number;
   carrier: string;
   link: string;
-  source: 'Ryanair' | 'Google Flights' | 'Estimate';
-  /** upper end of an estimated fare range */
+  source: 'Ryanair' | 'Google Flights';
+  /** upper end of a fare range, when known */
   priceHighUsd?: number;
   /** local "YYYY-MM-DDTHH:MM" times when known */
   outDep?: string;

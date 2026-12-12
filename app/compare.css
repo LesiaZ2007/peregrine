@@ -51,6 +51,8 @@
 .way-chip span:not(.mode-mini):not(.mode-mini span) { font-family: var(--f-mono); color: var(--ink-3); }
 .way-chip i { font-style: normal; font-stretch: 70%; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.58rem; color: var(--ink-3); }
 .way-chip i.live { color: var(--ok); }
+.way-chip i.guess, .way-chip b.guess { color: var(--guess); }
+.slip .price .all-in.guess, .slip .price .big.guess { color: var(--guess); }
 .way-chip.more { border-left-color: var(--rule-2); color: var(--warn); font-size: 0.7rem; }
 .mode-mini { display: inline-flex; align-items: center; gap: 3px; font-stretch: 75%; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; font-size: 0.66rem; }
 .mode-mini > span { display: inline-flex; align-items: center; gap: 2px; color: var(--m); }
@@ -89,8 +91,10 @@
 .place-page .links { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
 .date-table { min-width: calc(180px + var(--cols) * 150px); }
 @media (max-width: 760px) {
-  .place-hero { grid-template-columns: 1fr; }
+  .place-hero { grid-template-columns: minmax(0, 1fr); }
   .place-hero-img { min-height: 200px; border-right: 0; border-bottom: 1px solid var(--ink); }
+  .place-hero-text { min-width: 0; padding: 16px; }
+  .place-hero-text h1 { font-size: 1.7rem; overflow-wrap: anywhere; }
 }
 /* chat: charts, tables, what it looked up */
 .mini-chart { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--ink); background: var(--paper); }

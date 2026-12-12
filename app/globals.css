@@ -21,6 +21,8 @@
   --on-ink: #f2f3ed;
   --ok: #1f7a3a;
   --warn: #9a4a12;
+  /* rough estimates (no live fare): a muted slate, distinct from live green and est. grey */
+  --guess: #4d6a94;
 
   --m-flight: #a3105c;
   --m-train: #1d4f91;
@@ -47,6 +49,7 @@
     --ink: #e8ebe3;
     --ink-2: #b5bcb5;
     --ink-3: #7e8891;
+    --guess: #93aed6;
     --rule: #283541;
     --rule-2: #3e4d5a;
     --grid: rgba(232, 235, 227, 0.045);
@@ -74,6 +77,7 @@
   --ink: #e8ebe3;
   --ink-2: #b5bcb5;
   --ink-3: #7e8891;
+    --guess: #93aed6;
   --rule: #283541;
   --rule-2: #3e4d5a;
   --grid: rgba(232, 235, 227, 0.045);
@@ -237,6 +241,10 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 }
 .stamp.live { color: var(--ok); }
 .stamp.est { color: var(--ink-3); }
+/* rough estimate, no live fare: own color and a dashed edge so it never reads as live or est. */
+.stamp.guess { color: var(--guess); border-style: dashed; }
+.guess { color: var(--guess); }
+.guess .mono, .guess b { color: var(--guess); text-decoration: underline dashed 1px; text-underline-offset: 3px; }
 
 /* ── planner layout ───────────────────────────────── */
 .planner {
@@ -369,7 +377,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
 
 /* ── trip sheet ───────────────────────────────────── */
-.scrim { position: fixed; inset: 0; z-index: 50; background: rgba(10, 16, 23, 0.45); }
+.scrim { position: fixed; inset: 0; z-index: 50; background: rgba(10, 16, 23, 0.45); border: 0; padding: 0; cursor: default; }
 .sheet {
   position: fixed; z-index: 51; top: 0; right: 0; bottom: 0; width: min(640px, 100%);
   background: var(--paper); border-left: 1px solid var(--ink); overflow-y: auto;
@@ -397,7 +405,7 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 .offer .mono { font-size: 0.8rem; color: var(--ink-2); }
 
 /* ── saved page ───────────────────────────────────── */
-.page { max-width: 1100px; margin: 0 auto; padding: 28px 24px 80px; display: grid; gap: 28px; }
+.page { max-width: 1100px; margin: 0 auto; padding: 28px 24px 80px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
 .page h1 { margin: 0; font-stretch: 120%; font-weight: 850; font-size: 2.2rem; text-transform: uppercase; letter-spacing: 0.03em; }
 .page h2 { margin: 0 0 10px; font-stretch: 112%; font-weight: 780; text-transform: uppercase; letter-spacing: 0.06em; font-size: 1rem; border-bottom: 1px solid var(--ink); padding-bottom: 6px; }
 .card-list { display: grid; gap: 8px; }

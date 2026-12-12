@@ -2,12 +2,14 @@
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { chatContext } from '@/lib/brief';
-import { duration, money } from '@/lib/money';
+import { guessRange, travelPrice } from '@/lib/guess';
+import { duration, guessText, money } from '@/lib/money';
 import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
 import { K, useStored } from '@/lib/store';
 import type { SearchSpec, Trip } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
 import ChatDock from './ChatDock';
+import { GuessAmount, GuessRange } from './Guess';
 import { MODE_LABEL, ModeChain, Sure } from './icons';
 import Photo from './Photo';
 import { Star } from './TripSlip';
@@ -32,13 +34,15 @@ export default function CompareView() {
 
   const rows: Row[] = [
     { label: 'Dates', cell: (t) => <>{t.window.label}<div className="muted mono">{t.window.nights} night{t.window.nights === 1 ? '' : 's'}</div></> },
-    { label: 'Distance', val: (t) => t.distanceKm, better: 'low', cell: (t) => <span className="mono">{t.distanceKm.toLocaleString('en-GB')} km</span> },
+    { label: 'Distance', val: (t) => t.distanceKm, better: 'low', cell: (t) => <span className="mono">{t.distanceKm.toLocaleString('en-US')} km</span> },
     {
-      label: 'Best way', val: (t) => t.best.price + (t.best.extraEst ?? 0), better: 'low',
+      label: 'Best way', val: (t) => travelPrice(t.best) + (t.best.extraEst ?? 0), better: 'low',
       cell: (t) => (
         <>
-          <ModeChain option={t.best} /> <b className="mono">{m(t.best.price + (t.best.extraEst ?? 0))}</b>{' '}
-          <span className={`stamp ${t.best.source === 'live' ? 'live' : 'est'}`}>{t.best.source === 'live' ? 'live' : 'est.'}</span>
+          <ModeChain option={t.best} />{' '}
+          {t.best.noFare && guessRange(t.best) ? <GuessRange low={guessRange(t.best)![0]} high={guessRange(t.best)![1]} cur={cur} /> : <>
+            <b className="mono">{m(t.best.price + (t.best.extraEst ?? 0))}</b>{' '}
+            <span className={`stamp ${t.best.source === 'live' ? 'live' : 'est'}`}>{t.best.source === 'live' ? 'live' : 'est.'}</span></>}
           <Sure sure={t.best.sure} />
           {t.best.carrier && <div className="muted" style={{ fontSize: '0.78rem' }}>{t.best.carrier}</div>}
         </>
@@ -50,15 +54,15 @@ export default function CompareView() {
     { label: 'Food', val: (t) => t.costs.food, better: 'low', cell: (t) => <span className="mono">{m(t.costs.food)}</span> },
     { label: 'Getting around', val: (t) => t.costs.local, better: 'low', cell: (t) => <span className="mono">{m(t.costs.local)}</span> },
     { label: 'Sights', val: (t) => t.costs.sights, better: 'low', cell: (t) => <span className="mono">{m(t.costs.sights)}</span> },
-    { label: 'All in, per person', val: (t) => t.total, better: 'low', cell: (t) => <b className="mono big-total">{m(t.total)}</b> },
-    ...(spec.travellers > 1 ? [{ label: `For ${spec.travellers} of you`, val: (t: Trip) => t.total, better: 'low' as const, cell: (t: Trip) => <span className="mono">{m(t.total * spec.travellers)}</span> }] : []),
+    { label: 'All in, per person', val: (t) => t.total, better: 'low', cell: (t) => t.best.noFare ? <GuessAmount usd={t.total} cur={cur} /> : <b className="mono big-total">{m(t.total)}</b> },
+    ...(spec.travellers > 1 ? [{ label: `For ${spec.travellers} of you`, val: (t: Trip) => t.total, better: 'low' as const, cell: (t: Trip) => t.best.noFare ? <GuessAmount usd={t.total * spec.travellers} cur={cur} stamp={false} /> : <span className="mono">{m(t.total * spec.travellers)}</span> }] : []),
     {
       label: 'Other ways',
       cell: (t) => (
         <div style={{ display: 'grid', gap: 4 }}>
           {t.options.slice(1).map((o, i) => (
             <span key={i} className="mono" style={{ fontSize: '0.8rem' }}>
-              {(o.legs?.map((l) => MODE_LABEL[l.mode]) ?? [MODE_LABEL[o.mode]]).filter((x, k, a) => k === 0 || a[k - 1] !== x).join(' + ')} {m(o.price + (o.extraEst ?? 0))} {o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'} · {duration(o.outMin)}
+              {(o.legs?.map((l) => MODE_LABEL[l.mode]) ?? [MODE_LABEL[o.mode]]).filter((x, k, a) => k === 0 || a[k - 1] !== x).join(' + ')} {o.noFare && guessRange(o) ? <span className="guess">{guessText(...guessRange(o)!, cur)} rough estimate</span> : `${m(o.price + (o.extraEst ?? 0))} ${o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}`} · {duration(o.outMin)}
             </span>
           ))}
           {t.options.length < 2 && <span className="muted">none</span>}
@@ -70,8 +74,7 @@ export default function CompareView() {
       cell: (t) =>
         t.flightHint ? (
           <span style={{ fontSize: '0.82rem' }}>
-            typical {m(t.flightHint.low)}–{m(t.flightHint.high).replace(/^\D/, '')} <span className="stamp est">guide</span>
-            {t.flightHint.cheaperLikely && <div className="hint-chip" style={{ marginTop: 4 }}>listed fare looks high</div>}
+            {t.flightHint.noRealFare ? 'no live fare' : 'live fare listed'}{t.flightHint.airlines.length > 0 && <div className="muted">also check {t.flightHint.airlines.slice(0, 3).join(', ')}</div>}
           </span>
         ) : <span className="muted">—</span>,
     },

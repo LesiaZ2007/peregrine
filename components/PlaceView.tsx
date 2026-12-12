@@ -1,15 +1,18 @@
 'use client';
 import Link from 'next/link';
+import { localToday } from '@/lib/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { chatContext } from '@/lib/brief';
 import { BED_FACTOR, FOOD_FACTOR, rates } from '@/lib/costs';
 import { bearingName, fmtCoord, haversine } from '@/lib/geo';
+import { guessRange } from '@/lib/guess';
 import { hotelLinks } from '@/lib/links';
 import { duration, money } from '@/lib/money';
 import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
 import { EMPTY_IDS, K, useStored } from '@/lib/store';
 import type { Destination, Mode, SearchResult, SearchSpec, StayStyle, Trip } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
+import { GuessRange } from './Guess';
 import ChatDock from './ChatDock';
 import { LineBadge, MODE_LABEL, ModeChain, Sure } from './icons';
 import Photo from './Photo';
@@ -41,7 +44,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
       minHoursThere: 0, modeMaxHours: {}, abroad: 'any', inSeasonOnly: false, limit: 1, visited, wishlist,
       modes: { ...spec.modes, train: true, bus: true, flight: true, ferry: true, rideshare: true },
     };
-    fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal })
+    fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, today: localToday() }), signal: ctrl.signal })
       .then((r) => r.json() as Promise<SearchResult>)
       .then((j) => setState({ loading: false, trip: j.trips[0] ?? j.near[0] ?? null }))
       .catch((e: Error) => { if (e.name !== 'AbortError') setState({ loading: false, trip: null, error: e.message }); });
@@ -51,7 +54,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
   }, [dest.id, JSON.stringify(spec.origins), JSON.stringify(spec.when), spec.live]);
 
   const t = state.trip;
-  // which ways break the traveller's own limits (the search above ignored them)
+  // which ways break the traveler's own limits (the search above ignored them)
   const breaks = (o: { outMin: number; transfers: number; overnight?: boolean; mode: Mode }) => {
     const r: string[] = [];
     if (o.outMin / 60 > spec.maxLegHours) r.push('longer than your journey limit');
@@ -79,7 +82,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
 
   const km = home ? Math.round(haversine(home.lat, home.lon, dest.lat, dest.lon)) : null;
   const typical = (o: Mode) => {
-    const xs = (t?.alts ?? []).flatMap((a) => a.ways ?? []).filter((w) => w.chain.length === 1 && w.chain[0] === o).map((w) => w.price).sort((x, y) => x - y);
+    const xs = (t?.alts ?? []).flatMap((a) => a.ways ?? []).filter((w) => w.chain.length === 1 && w.chain[0] === o && (o !== 'flight' || w.source === 'live')).map((w) => w.price).sort((x, y) => x - y);
     if (!xs.length) return null;
     return { low: xs[0], high: xs[xs.length - 1], n: xs.length };
   };
@@ -94,7 +97,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
             {t && <Star on={acts.isStarred(t)} onClick={() => acts.toggleStar(t)} label={dest.name} />}
             <h1>{dest.name}</h1>
           </div>
-          <div className="sub mono">{dest.country.toUpperCase()} · {fmtCoord(dest.lat, dest.lon)}{home && km != null ? ` · ${km.toLocaleString('en-GB')} KM ${bearingName(home.lat, home.lon, dest.lat, dest.lon)} OF ${home.label.toUpperCase()}` : ''}</div>
+          <div className="sub mono">{dest.country.toUpperCase()} · {fmtCoord(dest.lat, dest.lon)}{home && km != null ? ` · ${km.toLocaleString('en-US')} KM ${bearingName(home.lat, home.lon, dest.lat, dest.lon)} OF ${home.label.toUpperCase()}` : ''}</div>
           <p className="lead">{dest.blurb}</p>
           <div className="tags">{dest.tags.map((g) => <span key={g} className="tag" style={{ cursor: 'default' }}>{g.replace(/-/g, ' ')}</span>)}</div>
           <div className="months" aria-label="Best months">
@@ -131,10 +134,10 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                         <ModeChain option={o} /> {i === 0 && <span className="flag">cheapest fit</span>}
                         {o.legs && <ol className="legs">{o.legs.map((l, k) => <li key={k} data-mode={l.mode}>{l.note}{l.price != null && <> · <b className="mono">{m(l.price)}</b> <span className={`stamp ${l.source === 'live' ? 'live' : 'est'}`}>{l.source === 'live' ? 'live' : 'est.'}</span></>}</li>)}</ol>}
                         {why.length > 0 && <div className="near-why" style={{ fontSize: '0.78rem' }}>outside your settings: {why.join(', ')}</div>}
-                        <div className="links">{o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}{o.links.slice(0, 4).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
+                        <div className="links">{o.noFare ? <span className="muted">Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}{o.links.slice(0, 4).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
                       </td>
                       <td className="mono" style={{ fontSize: '0.85rem' }}>{duration(o.outMin)}<div className="muted">{o.transfers ? `${o.transfers} chg` : 'direct'}</div></td>
-                      <td className="num">{m(o.price + (o.extraEst ?? 0))}<div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</span><Sure sure={o.sure} /></div></td>
+                      <td className="num">{o.noFare ? (guessRange(o) ? <><GuessRange low={guessRange(o)![0]} high={guessRange(o)![1]} cur={cur} /><div className="muted" style={{ fontSize: '0.75rem' }}>no live fare</div></> : <span className="muted">No live fare</span>) : <>{m(o.price + (o.extraEst ?? 0))}<div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</span><Sure sure={o.sure} /></div></>}</td>
                     </tr>
                   );
                 })}
@@ -154,7 +157,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                         <th scope="row">{a.window.label}</th>
                         {cells.map((c, i) => (
                           <td key={i} data-best={c != null && c.price === min}>
-                            {c ? <><b className="mono">{m(c.price)}</b> <span className={`stamp ${c.source === 'live' ? 'live' : 'est'}`}>{c.source === 'live' ? 'live' : 'est.'}</span><div className="muted mono" style={{ fontSize: '0.75rem' }}>{duration(c.outMin)}</div></> : <span className="muted">—</span>}
+                            {c ? <>{c.guess && c.range ? <GuessRange low={c.range[0]} high={c.range[1]} cur={cur} /> : <><b className="mono">{m(c.price)}</b> <span className={`stamp ${c.source === 'live' ? 'live' : 'est'}`}>{c.source === 'live' ? 'live' : 'est.'}</span></>}<div className="muted mono" style={{ fontSize: '0.75rem' }}>{duration(c.outMin)}</div></> : <span className="muted">—</span>}
                           </td>
                         ))}
                       </tr>
@@ -175,9 +178,8 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                 return (
                   <div key={mo} className="typical-card" data-mode={mo}>
                     <LineBadge mode={mo} />
-                    {ty ? <b className="mono">{m(ty.low)}{ty.high > ty.low ? `–${m(ty.high).replace(/^\D/, '')}` : ''}</b> : <b className="mono muted">no real fare</b>}
-                    <span className="muted">{ty ? `return, across ${ty.n} date${ty.n === 1 ? '' : 's'}` : ''}</span>
-                    {hint && <span className="muted">usual cheap fare for {km?.toLocaleString('en-GB')} km: {m(hint.low)}–{m(hint.high).replace(/^\D/, '')} <span className="stamp est">guide</span></span>}
+                    {ty ? <b className="mono">{m(ty.low)}{ty.high > ty.low ? `–${m(ty.high).replace(/^\D/, '')}` : ''}</b> : hint ? <GuessRange low={hint.low} high={hint.high} cur={cur} /> : <b className="mono muted">no real fare</b>}
+                    <span className="muted">{ty ? `return, across ${ty.n} date${ty.n === 1 ? '' : 's'}` : hint ? 'no live fare found: rough range for this distance' : ''}</span>
                     {hint && hint.airlines.length > 0 && <span className="muted" style={{ fontSize: '0.75rem' }}>try {hint.airlines.slice(0, 4).join(', ')}</span>}
                   </div>
                 );

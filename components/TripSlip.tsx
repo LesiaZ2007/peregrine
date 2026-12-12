@@ -1,6 +1,7 @@
 'use client';
 import { bearingName } from '@/lib/geo';
-import { duration, money } from '@/lib/money';
+import { guessRange, travelPrice } from '@/lib/guess';
+import { duration, guessAmount, guessText, money } from '@/lib/money';
 import type { Currency, Trip } from '@/lib/types';
 import { ModeChain, Sure } from './icons';
 import Photo from './Photo';
@@ -45,7 +46,7 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
       onFocus={() => setHot(t.key)}
       onClick={open}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } }}
-      aria-label={`${t.dest.name}, ${money(b.price, cur)} by ${b.mode}`}
+      aria-label={`${t.dest.name}, ${b.noFare ? `about ${money(travelPrice(b), cur)}, a rough estimate,` : money(b.price, cur)} by ${b.mode}`}
     >
       <span className="rank">{near ? '—' : String(rank).padStart(2, '0')}</span>
       <span className="place has-photo">
@@ -59,7 +60,7 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
           {t.flags.includes('hidden') && <span className="flag">hidden</span>}
         </b>
         <span>
-          {t.dest.country} · <span className="mono">{t.distanceKm.toLocaleString('en-GB')} km {bearingName(t.originLat, t.originLon, t.dest.lat, t.dest.lon)}</span>
+          {t.dest.country} · <span className="mono">{t.distanceKm.toLocaleString('en-US')} km {bearingName(t.originLat, t.originLon, t.dest.lat, t.dest.lon)}</span>
         </span>
         {near ? (
           <span className="why near-why">{t.flags.includes('hidden') ? 'Hidden by you' : `Just outside: ${t.nearMiss!.join(' · ')}`}</span>
@@ -78,9 +79,10 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
             {others.map((o, i) => (
               <span key={i} className="way-chip" data-mode={o.mode} title={o.note}>
                 <ModeChain option={o} compact />
-                <b>{money(o.price + (o.extraEst ?? 0), cur)}</b>
+                <b className={o.noFare ? 'guess' : undefined}>{o.noFare ? (guessRange(o) ? guessText(...guessRange(o)!, cur) : 'No live fare') : money(o.price + (o.extraEst ?? 0), cur)}</b>
                 <span>{duration(o.outMin)}</span>
-                <i className={o.source === 'live' ? 'live' : ''}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</i>
+                {o.noFare && <i className="guess">rough est.</i>}
+                {!o.noFare && <i className={o.source === 'live' ? 'live' : ''}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</i>}
                 <Sure sure={o.sure} />
               </span>
             ))}
@@ -91,20 +93,19 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
             )}
           </span>
         )}
-        {t.flightHint?.cheaperLikely && <span className="hint-chip">other airlines may be cheaper</span>}
       </span>
       <span className="when">
         <span>{t.window.label}</span>
         <span className="mono">{t.hoursThere} h there{t.window.nights ? ` · ${t.window.nights} nt` : ''}</span>
       </span>
       <span className="price">
-        <span className="big">{money(b.price + (b.extraEst ?? 0), cur)}</span>
+        <span className={`big${b.noFare ? ' guess' : ''}`}>{b.noFare && guessRange(b) ? guessText(...guessRange(b)!, cur) : money(b.price + (b.extraEst ?? 0), cur)}</span>
         <span>
-          <span className={`stamp ${b.source === 'live' ? 'live' : 'est'}`}>{b.source === 'live' ? (b.extraEst ? 'live+est.' : 'live') : 'est.'}</span>
+          {b.noFare ? <span className="stamp guess">rough estimate</span> : <span className={`stamp ${b.source === 'live' ? 'live' : 'est'}`}>{b.source === 'live' ? (b.extraEst ? 'live+est.' : 'live') : 'est.'}</span>}
           <Sure sure={b.sure} />
         </span>
         <small title="travel + beds, food, getting around and sights">+ {money(t.stayCost, cur)} stay & food</small>
-        <small className="all-in"><i>all in</i>{money(t.total, cur)}</small>
+        <small className={`all-in${b.noFare ? ' guess' : ''}`}><i>all in</i>{b.noFare ? guessAmount(t.total, cur) : money(t.total, cur)}</small>
       </span>
       <span className="slip-acts">
         <Star on={starred} onClick={onStar} label={t.dest.name} />

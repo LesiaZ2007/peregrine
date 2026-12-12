@@ -23,11 +23,11 @@ Find cheap, interesting trips from wherever you are — by train, coach, plane, 
 - **Price confidence.** Every price has a five-bar meter, from a real fare for your dates down to a rough guess, with the reason.
 - **Keep things.** Wishlist, been-there places and countries, saved setups, share links, and export (backup/import .json, .csv, calendar .ics). Everything stays in the browser.
 
-## Prices: real or estimated, always labelled
+## Prices: real or estimated, always labeled
 
 | Mode | Prices | Source |
 |---|---|---|
-| Flight | Real where Ryanair or Google has a fare; otherwise estimated from typical budget fares for the distance (labelled, with airlines to check and search links). | Ryanair fare finder (free, no key); Google Flights via SerpApi's free plan (optional) |
+| Flight | Real fares only, where Ryanair or Google has one. Without a live fare a rough range for the distance is shown, marked "rough estimate" in its own color, with search links and airlines to check. | Ryanair fare finder (free, no key); Google Flights via SerpApi's free plan (optional) |
 | Coach | Real for the leading results and on demand; estimated otherwise | FlixBus (free, no key) |
 | Train | Estimated, with real timetables on demand | Transitous (free, open data) for timetables |
 | Ferry, rideshare, drive | Estimated | Links to Ferryhopper, BlaBlaCar, Google Maps, Rome2rio |
@@ -72,7 +72,7 @@ npm run cf:preview   # same build, served locally by wrangler
 
 Settings live in `wrangler.jsonc` and `open-next.config.ts`. The free plan allows 50 outgoing
 requests per search, so `MAX_SUBREQUESTS=50` there makes a search fetch fewer live FlixBus prices
-(the rest stay labelled estimates).
+(the rest stay labeled estimates).
 
 ## Checks
 

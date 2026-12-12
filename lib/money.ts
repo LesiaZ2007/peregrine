@@ -16,7 +16,7 @@ const fmt = new Map<Currency, Intl.NumberFormat>();
 function formatter(cur: Currency) {
   let f = fmt.get(cur);
   if (!f) {
-    f = new Intl.NumberFormat('en-GB', { style: 'currency', currency: cur, maximumFractionDigits: 0, minimumFractionDigits: 0 });
+    f = new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 0, minimumFractionDigits: 0 });
     fmt.set(cur, f);
   }
   return f;
@@ -41,4 +41,15 @@ export function duration(min: number): string {
   const m = Math.round(min % 60);
   if (!h) return `${m}m`;
   return m ? `${h}h ${String(m).padStart(2, '0')}m` : `${h}h`;
+}
+
+/** "≈ $80–140": a rough range, always shown with the "rough estimate" stamp. */
+export function guessText(low: number, high: number, cur: Currency): string {
+  const a = money(low, cur);
+  const b = money(high, cur).replace(/^\D+/, '');
+  return `≈ ${a}–${b}`;
+}
+/** "≈ $120": one rough amount (e.g. an all-in total that includes a guessed flight). */
+export function guessAmount(usd: number, cur: Currency): string {
+  return `≈ ${money(usd, cur)}`;
 }

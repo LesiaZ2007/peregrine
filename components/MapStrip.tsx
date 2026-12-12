@@ -1,6 +1,7 @@
 'use client';
 import { forwardRef, useImperativeHandle, useRef } from 'react';
-import { duration, money } from '@/lib/money';
+import { travelPrice } from '@/lib/guess';
+import { duration, money, guessAmount } from '@/lib/money';
 import type { Currency, Trip } from '@/lib/types';
 import { ModeChain } from './icons';
 
@@ -55,16 +56,16 @@ const MapStrip = forwardRef<MapStripHandle, { trips: Trip[]; cur: Currency; hot:
               <span className="mc-top">
                 <span className="mc-rank mono">{String(i + 1).padStart(2, '0')}</span>
                 <b>{t.dest.name}</b>
-                <span className="mc-price mono">{money(b.price + (b.extraEst ?? 0), cur)}</span>
+                <span className={`mc-price mono${b.noFare ? ' guess' : ''}`}>{b.noFare ? guessAmount(travelPrice(b), cur) : money(b.price + (b.extraEst ?? 0), cur)}</span>
               </span>
               <span className="mc-mid">
                 <ModeChain option={b} compact />
                 <span className="mono">{duration(b.outMin)}{b.transfers ? ` · ${b.transfers} chg` : ''}</span>
-                <span className={`stamp ${b.source === 'live' ? 'live' : 'est'}`}>{b.source === 'live' ? 'live' : 'est.'}</span>
+                {b.noFare ? <span className="stamp guess">rough est.</span> : <span className={`stamp ${b.source === 'live' ? 'live' : 'est'}`}>{b.source === 'live' ? 'live' : 'est.'}</span>}
               </span>
               <span className="mc-bot">
                 <span>{t.window.label}</span>
-                <span className="mono">all in {money(t.total, cur)}</span>
+                <span className={`mono${b.noFare ? ' guess' : ''}`}>all in {b.noFare ? guessAmount(t.total, cur) : money(t.total, cur)}</span>
               </span>
             </button>
           );

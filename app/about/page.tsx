@@ -27,12 +27,12 @@ export default function About() {
         <table className="ledger" style={{ maxWidth: 820 }}>
           <thead><tr><th>Mode</th><th>Prices</th><th>Source</th></tr></thead>
           <tbody>
-            <tr><td><LineBadge mode="flight" /></td><td>Real where Ryanair or Google has a fare; otherwise estimated from typical budget fares for the distance, with the airlines to check</td><td>Ryanair fare finder (free); Google Flights through SerpApi’s free plan</td></tr>
+            <tr><td><LineBadge mode="flight" /></td><td>Real fares only (Ryanair or Google). Without one, a rough range from typical fares for the distance is shown, clearly marked as a rough estimate, with links to look up the real price</td><td>Ryanair fare finder (free); Google Flights through SerpApi’s free plan</td></tr>
             <tr><td><LineBadge mode="bus" /></td><td>Real for the leading results and on demand; estimated otherwise</td><td>FlixBus (free)</td></tr>
             <tr><td><LineBadge mode="train" /></td><td>Estimated; real timetables on demand</td><td>Timetables from Transitous; book through Omio, Trainline or Rome2rio</td></tr>
             <tr><td><LineBadge mode="ferry" /></td><td>Estimated</td><td>Check Ferryhopper or Direct Ferries</td></tr>
             <tr><td><LineBadge mode="rideshare" /></td><td>Estimated</td><td>Check BlaBlaCar</td></tr>
-            <tr><td><LineBadge mode="drive" /></td><td>Estimated fuel and tolls, split between travellers</td><td>Google Maps route</td></tr>
+            <tr><td><LineBadge mode="drive" /></td><td>Estimated fuel and tolls, split between travelers</td><td>Google Maps route</td></tr>
           </tbody>
         </table>
       </section>
