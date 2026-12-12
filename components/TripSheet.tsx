@@ -62,7 +62,7 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
     }
   }
   const checkFlights = () =>
-    run(setOffers, `/api/live/flights?from=${fromAir}&to=${toAir}&depart=${t.window.depart}&ret=${t.window.ret}&adults=${spec.travellers}`, 'Search failed', (j) => (j as { offers: Offer[] }).offers);
+    run(setOffers, `/api/live/flights?from=${fromAir}&to=${toAir}&depart=${t.window.depart}&ret=${t.window.ret}`, 'Search failed', (j) => (j as { offers: Offer[] }).offers);
   const checkBus = () => {
     const q = new URLSearchParams({
       fromName: t.originLabel, fromLat: String(t.originLat), fromLon: String(t.originLon), toName: t.dest.name, toLat: String(t.dest.lat), toLon: String(t.dest.lon),

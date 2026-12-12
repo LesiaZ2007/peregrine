@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { chatContext } from '@/lib/brief';
-import { shortDay, tripWindows } from '@/lib/dates';
+import { shortDay, tripWindows, localToday } from '@/lib/dates';
 import { exportBackup, exportPlanCsv, exportPlanIcs, exportStarsCsv, importBackup } from '@/lib/exporter';
 import { duration, money } from '@/lib/money';
 import { DEFAULT_SPEC, encodeSpec, normalizeSpec } from '@/lib/spec';
@@ -61,7 +61,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
       ...spec, scope: 'places', places: ids, tagsAny: [], tagsNone: [], exclude: [], skipVisited: false, visited, wishlist,
       when: { ...spec.when, kind: 'exact', depart: w.depart, ret: w.ret }, limit: 40,
     };
-    const r = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const r = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, today: localToday() }) });
     if (!r.ok) throw new Error(`Search failed (${r.status})`);
     const j = (await r.json()) as SearchResult;
     return [...j.trips, ...j.near].sort((a, b) => a.total - b.total);

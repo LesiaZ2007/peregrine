@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { localToday } from '@/lib/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { chatContext } from '@/lib/brief';
 import { BED_FACTOR, FOOD_FACTOR, rates } from '@/lib/costs';
@@ -41,7 +42,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
       minHoursThere: 0, modeMaxHours: {}, abroad: 'any', inSeasonOnly: false, limit: 1, visited, wishlist,
       modes: { ...spec.modes, train: true, bus: true, flight: true, ferry: true, rideshare: true },
     };
-    fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal })
+    fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, today: localToday() }), signal: ctrl.signal })
       .then((r) => r.json() as Promise<SearchResult>)
       .then((j) => setState({ loading: false, trip: j.trips[0] ?? j.near[0] ?? null }))
       .catch((e: Error) => { if (e.name !== 'AbortError') setState({ loading: false, trip: null, error: e.message }); });

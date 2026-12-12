@@ -9,8 +9,19 @@ export function parseDay(s: string): Date {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d));
 }
+/** Strict YYYY-MM-DD check: the date must exist (no 2026-02-31). */
+export function isDay(s: unknown): s is string {
+  if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = parseDay(s);
+  return !Number.isNaN(d.getTime()) && fmtDay(d) === s;
+}
 export function fmtDay(d: Date): string {
   return d.toISOString().slice(0, 10);
+}
+/** Today's date on this device's clock (not UTC), as YYYY-MM-DD. */
+export function localToday(): string {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
 }
 export function addDays(s: string, n: number): string {
   return fmtDay(new Date(parseDay(s).getTime() + n * DAY));

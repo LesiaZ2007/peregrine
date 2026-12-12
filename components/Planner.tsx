@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { applyPatch, decodeSpec, DEFAULT_SPEC, encodeSpec, normalizeSpec, PRESETS } from '@/lib/spec';
 import Link from 'next/link';
+import { localToday } from '@/lib/dates';
 import { chatContext } from '@/lib/brief';
 import { toUsd } from '@/lib/money';
 import { EMPTY_IDS, EMPTY_PRESETS, K, useStored, type SavedPreset } from '@/lib/store';
@@ -78,8 +79,11 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
     setError(null);
     try {
       const body = { ...s, visited, wishlist, beenCountries, ...(demo ? { demo: true } : {}) };
-      const r = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      if (!r.ok) throw new Error(`Search failed (${r.status})`);
+      const r = await fetch('/api/search', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...body, today: localToday() }) });
+      if (!r.ok) {
+        const j = (await r.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(j?.message ?? `Search failed (${r.status})`);
+      }
       setRes((await r.json()) as Res);
       setRanFor(JSON.stringify({ ...s, sort: 'score', currency: 'USD' }));
     } catch (e) {
