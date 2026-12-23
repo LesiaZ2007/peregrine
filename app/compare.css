@@ -121,7 +121,6 @@
 .slip .how { min-width: 0; }
 .other-ways { min-width: 0; }
 .way-chip { white-space: normal; flex-wrap: wrap; row-gap: 0; max-width: 100%; }
-.way-chip i { display: none; }
 
 /* scroll bars: thin, chart-ruled */
 * { scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }

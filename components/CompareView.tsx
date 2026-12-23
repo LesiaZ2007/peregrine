@@ -49,7 +49,7 @@ export default function CompareView() {
       ),
     },
     { label: 'Journey, one way', val: (t) => t.best.outMin, better: 'low', cell: (t) => <span className="mono">{duration(t.best.outMin)}{t.best.transfers ? ` · ${t.best.transfers} chg` : ' · direct'}</span> },
-    { label: 'Time there', val: (t) => t.hoursThere, better: 'high', cell: (t) => <span className="mono">{t.hoursThere} h</span> },
+    { label: 'Time there', val: (t) => t.hoursThere, better: 'high', cell: (t) => <span className="mono">{t.best.hoursThere == null ? 'up to ' : ''}{t.hoursThere} h</span> },
     { label: 'Beds', val: (t) => t.costs.beds, better: 'low', cell: (t) => <span className="mono">{m(t.costs.beds)}</span> },
     { label: 'Food', val: (t) => t.costs.food, better: 'low', cell: (t) => <span className="mono">{m(t.costs.food)}</span> },
     { label: 'Getting around', val: (t) => t.costs.local, better: 'low', cell: (t) => <span className="mono">{m(t.costs.local)}</span> },

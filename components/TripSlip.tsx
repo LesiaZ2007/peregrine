@@ -96,7 +96,7 @@ export default function TripSlip({ trip: t, rank, cur, hot, setHot, open, starre
       </span>
       <span className="when">
         <span>{t.window.label}</span>
-        <span className="mono">{t.hoursThere} h there{t.window.nights ? ` · ${t.window.nights} nt` : ''}</span>
+        <span className="mono" title={b.hoursThere == null ? 'the most you could have; depends on the timetable' : 'from real departure times'}>{b.hoursThere == null ? 'up to ' : ''}{t.hoursThere} h there{t.window.nights ? ` · ${t.window.nights} nt` : ''}</span>
       </span>
       <span className="price">
         <span className={`big${b.noFare ? ' guess' : ''}`}>{b.noFare && guessRange(b) ? guessText(...guessRange(b)!, cur) : money(b.price + (b.extraEst ?? 0), cur)}</span>

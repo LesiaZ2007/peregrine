@@ -61,18 +61,23 @@ async function search(req: Request) {
         fromName: t.originLabel, fromLat: t.originLat, fromLon: t.originLon,
         toName: t.dest.name, toLat: t.dest.lat, toLon: t.dest.lon,
         depart: t.window.depart, ret: t.window.ret, leaveAfter: spec.when.leaveAfter, backBy: spec.when.backBy,
-        overnight: spec.overnight,
+        overnight: spec.overnight, minHoursThere: spec.minHoursThere, maxLegHours: spec.maxLegHours,
       }, until),
       until,
     );
     let failed = 0;
+    const dropped = new Set<string>();
     got.forEach((g, i) => {
       if (g.status === 'rejected') { failed++; return; }
       const bus = targets[i].options.find((o) => o.mode === 'bus');
-      if (g.value.fare) applyGroundFare(targets[i], g.value.fare, spec);
+      if (g.value.fare) {
+        // with the real price or times nothing fits any more: the trip isn't one to suggest
+        if (!applyGroundFare(targets[i], g.value.fare, spec)) dropped.add(targets[i].key);
+      }
       else if (bus) bus.note = 'no FlixBus service that fits; other coach lines may run, check the links';
     });
     if (failed && Date.now() <= until) stats.errors.push('FlixBus prices could not be fetched for some places.');
+    result.trips = result.trips.filter((t) => !dropped.has(t.key));
     scoreTrips(result.trips, spec, monthOf(windows[0]?.depart ?? today));
     sortTrips(result.trips, spec.sort);
   }

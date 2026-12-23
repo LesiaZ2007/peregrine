@@ -343,7 +343,7 @@ export default function PlanForm({ spec, set, catalog, countries, quota, hasLive
           <Num label="Max changes" value={spec.maxTransfers} onChange={(v) => set({ maxTransfers: v ?? 9 })} max={9} />
           <Num label="Travelers" value={spec.travellers} min={1} max={9} onChange={(v) => set({ travellers: Math.max(1, v ?? 1) })} />
         </div>
-        <Tick checked={spec.overnight} onChange={(overnight) => set({ overnight })} hint="night trains, coaches and ferries; saves a bed">Travel overnight</Tick>
+        <Tick checked={spec.overnight} onChange={(overnight) => set({ overnight })} hint="night trains, coaches and ferries">Travel overnight</Tick>
       </Sec>
 
       <Sec n="05" title="Money" sum={spec.budgetTotal != null ? `≤ ${sign(cur)}${moneyIn(spec.budgetTotal)} all in` : spec.budgetTransport != null ? `≤ ${sign(cur)}${moneyIn(spec.budgetTransport)} travel` : 'no limit'}>

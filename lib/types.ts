@@ -182,7 +182,22 @@ export interface Option {
   path?: [number, number][];
   /** hours on the ground computed from real timetables, when known */
   hoursThere?: number;
+  /** a real price whose departure times we couldn't see, so it may not fit your hours */
+  timesUnchecked?: boolean;
+  /** nights slept on board, from a real timetable: beds you don't pay for */
+  nightsAboard?: number;
+  /** local departure and arrival times, when known */
+  times?: { outDep: string; outArr: string; inDep: string; inArr: string };
+  /** what the trip comes to if you go this way */
+  fit?: OptionFit;
   links: Link[];
+}
+
+export interface OptionFit {
+  hoursThere: number;
+  costs: Costs;
+  stayCost: number;
+  total: number;
 }
 
 export interface TripWindow {
@@ -222,8 +237,9 @@ export interface Trip {
   /** best price for each date window tried, for comparing dates */
   alts: {
     window: TripWindow; mode: Mode; price: number; total: number; source: Option['source'];
-    /** price is the midpoint of a rough estimate (no live fare) */
+    /** price is the midpoint of a rough estimate (no live fare); range holds the whole of it */
     guess?: boolean;
+    range?: [number, number];
     /** every way there on these dates (allowed or not), for date-by-mode price tables */
     ways?: { chain: Mode[]; price: number; outMin: number; source: Option['source']; ok: boolean; guess?: boolean; range?: [number, number] }[];
   }[];
@@ -286,6 +302,9 @@ export interface GroundFare {
   note?: string;
   link: string;
   overnight: boolean;
+  hoursThere?: number;
+  nightsAboard?: number;
+  times?: Option['times'];
 }
 
 export interface SearchResult {
