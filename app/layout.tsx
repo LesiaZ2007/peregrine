@@ -1,28 +1,38 @@
-import '@fontsource-variable/archivo/standard.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/600.css';
+import '@fontsource/barlow/latin-400.css';
+import '@fontsource/barlow/latin-ext-400.css';
+import '@fontsource/barlow/latin-500.css';
+import '@fontsource/barlow/latin-ext-500.css';
+import '@fontsource/barlow/latin-600.css';
+import '@fontsource/barlow/latin-ext-600.css';
+import '@fontsource/barlow/latin-700.css';
+import '@fontsource/barlow/latin-ext-700.css';
+import '@fontsource/barlow-semi-condensed/latin-600.css';
+import '@fontsource/barlow-semi-condensed/latin-ext-600.css';
+import '@fontsource/barlow-semi-condensed/latin-700.css';
+import '@fontsource/barlow-semi-condensed/latin-ext-700.css';
 import './globals.css';
-import './compare.css';
-import './mobile.css';
+import './home.css';
+import './trip.css';
+import './pages.css';
 import type { Metadata, Viewport } from 'next';
 import TopBar from '@/components/TopBar';
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://peregrine.lastivka.dev'),
-  title: 'Peregrine — go anywhere, cheaply',
+  title: 'Peregrine: go anywhere, cheaply',
   description:
     'Find cheap, interesting trips from where you are: trains, coaches, flights, ferries and rideshares, with every setting yours to change.',
   openGraph: {
     type: 'website',
     siteName: 'Peregrine',
-    title: 'Peregrine — go anywhere, cheaply',
+    title: 'Peregrine: go anywhere, cheaply',
     description:
       'Find cheap, interesting trips from where you are: trains, coaches, flights, ferries and rideshares, with every setting yours to change.',
-    images: [{ url: '/opengraph-image.png', width: 1200, height: 630, alt: 'Peregrine — cheap route finder and aeronautical chart' }],
+    images: [{ url: '/opengraph-image.png', width: 1200, height: 630, alt: 'Peregrine, a cheap weekend trip finder' }],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Peregrine — go anywhere, cheaply',
+    title: 'Peregrine: go anywhere, cheaply',
     description:
       'Find cheap, interesting trips from where you are: trains, coaches, flights, ferries and rideshares, with every setting yours to change.',
     images: ['/opengraph-image.png'],
@@ -32,13 +42,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   viewportFit: 'cover',
-  themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#e7e9e1' },
-    { media: '(prefers-color-scheme: dark)', color: '#0e1620' },
-  ],
+  themeColor: '#ffffff',
 };
 
-const themeScript = `try{var t=localStorage.getItem('pg:theme');if(t==='"light"'||t==='"dark"')document.documentElement.dataset.theme=JSON.parse(t)}catch(e){}`;
+const themeScript = `try{var t=localStorage.getItem('pg:theme');document.documentElement.dataset.theme=t==='"dusk"'||t==='"dark"'?JSON.parse(t):'light'}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

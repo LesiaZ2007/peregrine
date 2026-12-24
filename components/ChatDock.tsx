@@ -15,7 +15,7 @@ const EMPTY: Msg[] = [];
 /** Floating assistant. `context` is rebuilt by each page from what's on screen. */
 export default function ChatDock({ context, prompts, onApply, open: openProp, onOpenChange }: {
   context: () => string; prompts: string[]; onApply?: (patch: Partial<SearchSpec>) => void;
-  /** optional: let the page open and close it (the phone tab bar does) */
+  /** optional: let the page open and close it  */
   open?: boolean; onOpenChange?: (open: boolean) => void;
 }) {
   const [openSelf, setOpenSelf] = useState(false);
@@ -72,6 +72,7 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
       setBusy(false);
     }
   }
+
 
   if (!open) {
     return (

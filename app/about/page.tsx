@@ -1,4 +1,4 @@
-import { LineBadge, RouteSample } from '@/components/icons';
+import { LineBadge, MODE_LABEL, ModeIcon } from '@/components/icons';
 import { MODES } from '@/lib/types';
 
 export const metadata = { title: 'How it works · Peregrine' };
@@ -19,7 +19,7 @@ export default function About() {
         <h2>Real prices and estimates</h2>
         <div className="prose">
           <p>
-            Every price carries a stamp. <span className="stamp live">live</span> is a real fare fetched for your dates.{' '}
+            Every all-in total is marked ≈, because beds and food are always estimates. Travel prices say how sure they are. <span className="stamp live">live</span> is a real fare fetched for your dates.{' '}
             <span className="stamp est">est.</span> is a model built from distance, region and how far ahead you book, with links to
             where the real price lives. Stay and spending costs are always estimates.
           </p>
@@ -38,13 +38,13 @@ export default function About() {
       </section>
 
       <section>
-        <h2>Reading the chart</h2>
+        <h2>Reading the map</h2>
         <div className="prose">
-          <p>The map is drawn in a Lambert conformal projection, the one used on aeronautical charts. Each route takes the line style of its best way there:</p>
+          <p>The globe is real satellite imagery. Coaches and cars follow real roads, trains follow real track, and flights arc between the airports. A dashed line means we couldn’t find the real route. Each way to travel has its own vehicle:</p>
         </div>
         <div className="card-list" style={{ maxWidth: 420 }}>
           {MODES.map((m) => (
-            <div key={m} className="row" data-mode={m}><RouteSample mode={m} className="route" /> <LineBadge mode={m} /></div>
+            <div key={m} className="row"><ModeIcon mode={m} /> {MODE_LABEL[m]}</div>
           ))}
         </div>
       </section>
@@ -61,7 +61,8 @@ export default function About() {
         <div className="prose">
           <p>
             Timetables: <a href="https://transitous.org/sources/">Transitous</a> and its open data sources. Airports:{' '}
-            <a href="https://ourairports.com/data/">OurAirports</a> (public domain). Map: Natural Earth via world-atlas. Town search:
+            <a href="https://ourairports.com/data/">OurAirports</a> (public domain). Globe: NASA Blue Marble and Black Marble, with borders from Natural Earth. City maps and driving routes: ©{' '}
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, routed by OSRM. Vehicles: Kenney (CC0). Photos: Wikimedia Commons, credited on each trip page. Town search:
             Open-Meteo geocoding. Fares: Ryanair, FlixBus, Google Flights via SerpApi.
           </p>
           <p>

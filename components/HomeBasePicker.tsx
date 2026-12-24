@@ -1,6 +1,5 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { fmtCoord } from '@/lib/geo';
 import type { HomeBase } from '@/lib/types';
 
 interface Place {
@@ -61,7 +60,7 @@ export default function HomeBasePicker({ value, onChange }: { value: HomeBase[];
         return (
           <div className="base" key={b.label}>
             <div>
-              <b>{b.label}</b> <span className="mono">{fmtCoord(b.lat, b.lon)}</span>
+              <b>{b.label}</b>
             </div>
             <button className="btn small ghost" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label={`Remove ${b.label}`}>
               Remove
@@ -72,7 +71,7 @@ export default function HomeBasePicker({ value, onChange }: { value: HomeBase[];
                   {a.code}
                 </button>
               ))}
-              {!airs.length && <span className="muted" style={{ fontSize: '0.78rem' }}>nearest airports picked automatically</span>}
+              {!airs.length && <span className="muted">nearest airports picked automatically</span>}
             </div>
           </div>
         );
@@ -80,7 +79,7 @@ export default function HomeBasePicker({ value, onChange }: { value: HomeBase[];
       <div className="suggest">
         <input
           className="input"
-          placeholder={value.length ? 'Add another starting point…' : 'Where are you based? e.g. Florence, Leeds, MAD'}
+          placeholder={value.length ? 'Add another starting point' : 'Your city, e.g. Florence'}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onFocus={() => hits.length && setOpen(true)}
@@ -102,7 +101,7 @@ export default function HomeBasePicker({ value, onChange }: { value: HomeBase[];
                   <span>{h.label}</span>
                   <small>
                     {h.detail}
-                    {h.kind === 'town' && h.airports.length ? ` · flies from ${h.airports.map((a) => a.code).join(', ')}` : ''}
+                    {h.kind === 'town' && h.airports.length ? ` Flies from ${h.airports.map((a) => a.code).join(', ')}` : ''}
                   </small>
                 </button>
               </li>

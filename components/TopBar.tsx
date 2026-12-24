@@ -6,15 +6,14 @@ import { CURRENCIES, CURRENCY_NAME } from '@/lib/money';
 import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
 import { K, useStored } from '@/lib/store';
 import type { Currency, SearchSpec } from '@/lib/types';
+import { LOOKS, useLook } from '@/lib/look';
 import { Mark } from './icons';
 
-type Theme = 'auto' | 'light' | 'dark';
-const NEXT: Record<Theme, Theme> = { auto: 'light', light: 'dark', dark: 'auto' };
-const LABEL: Record<Theme, string> = { auto: 'Auto', light: 'Day', dark: 'Night' };
+const PAPER = { light: '#ffffff', dusk: '#fff3ec', dark: '#101a33' };
 
 export default function TopBar() {
   const path = usePathname();
-  const [theme, setTheme] = useStored<Theme>('pg:theme', 'auto');
+  const [look, setLook] = useLook();
   const [spec, setSpec] = useStored<SearchSpec>(K.spec, DEFAULT_SPEC);
   const cur = normalizeSpec(spec).currency;
   // phones: pages, currency and theme live behind one menu button
@@ -29,10 +28,9 @@ export default function TopBar() {
   }, [menu]);
 
   useEffect(() => {
-    const el = document.documentElement;
-    if (theme === 'auto') delete el.dataset.theme;
-    else el.dataset.theme = theme;
-  }, [theme]);
+    document.documentElement.dataset.theme = look;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', PAPER[look]);
+  }, [look]);
 
   const nav = [
     { href: '/', label: 'Plan' },
@@ -70,33 +68,11 @@ export default function TopBar() {
             {CURRENCIES.map((c) => <option key={c} value={c} title={CURRENCY_NAME[c]}>{c}</option>)}
           </select>
         </label>
-        <button className="btn small ghost" onClick={() => setTheme(NEXT[theme])} title="Switch day / night chart">
-          <ThemeGlyph theme={theme} /> <span className="theme-word">{LABEL[theme]}</span>
-        </button>
+        <div className="seg" role="group" aria-label="Colors">
+          {LOOKS.map(([k, label]) => <button key={k} type="button" aria-pressed={look === k} onClick={() => setLook(k)}>{label}</button>)}
+        </div>
       </div>
       </div>
     </header>
-  );
-}
-
-function ThemeGlyph({ theme }: { theme: Theme }) {
-  return (
-    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-      {theme === 'dark' ? (
-        <path d="M11.5 10.5A5 5 0 0 1 5.5 4.5a5 5 0 1 0 6 6Z" fill="currentColor" />
-      ) : theme === 'light' ? (
-        <>
-          <circle cx="8" cy="8" r="3" fill="currentColor" />
-          {[0, 45, 90, 135, 180, 225, 270, 315].map((a) => (
-            <line key={a} x1="8" y1="1.5" x2="8" y2="3" stroke="currentColor" strokeWidth="1.4" transform={`rotate(${a} 8 8)`} />
-          ))}
-        </>
-      ) : (
-        <>
-          <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
-          <path d="M8 2.5a5.5 5.5 0 0 1 0 11Z" fill="currentColor" />
-        </>
-      )}
-    </svg>
   );
 }

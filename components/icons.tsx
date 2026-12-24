@@ -13,46 +13,26 @@ export function Mark({ className }: { className?: string }) {
 }
 
 export const MODE_LABEL: Record<Mode, string> = {
-  flight: 'Fly', train: 'Train', bus: 'Coach', ferry: 'Ferry', rideshare: 'Rideshare', drive: 'Drive',
+  flight: 'Plane', train: 'Train', bus: 'Coach', ferry: 'Ferry', rideshare: 'Rideshare', drive: 'Drive',
 };
 export const MODE_HINT: Record<Mode, string> = {
   flight: 'real fares only',
   train: 'day and night trains',
   bus: 'FlixBus-style coaches',
-  ferry: 'boats to islands & across seas',
+  ferry: 'boats to islands and across seas',
   rideshare: 'a seat in someone’s car',
   drive: 'you have a car',
 };
 
-/** The cartographic line style for each mode, as stroke props. Shared by the chart and legend. */
-export function routeStyle(mode: Mode): { dash?: string; width: number; ties?: boolean; double?: boolean } {
-  switch (mode) {
-    case 'flight': return { dash: '7 4', width: 1.6 };
-    case 'train': return { width: 2, ties: true };
-    case 'bus': return { width: 2 };
-    case 'ferry': return { dash: '1.5 3.5', width: 2.2 };
-    case 'rideshare': return { dash: '8 3 2 3', width: 1.8 };
-    case 'drive': return { width: 1.2, double: true };
-  }
-}
+/** How a sentence names each way to travel: "2 h by coach". */
+export const MODE_WORD: Record<Mode, string> = {
+  flight: 'plane', train: 'train', bus: 'coach', ferry: 'ferry', rideshare: 'shared car', drive: 'car',
+};
 
-/** A short sample of the mode's route line, like a chart legend entry. */
-export function RouteSample({ mode, className }: { mode: Mode; className?: string }) {
-  const s = routeStyle(mode);
-  const c = `var(--m-${mode})`;
-  return (
-    <svg viewBox="0 0 34 10" className={className ?? 'route'} aria-hidden="true">
-      {s.double ? (
-        <>
-          <line x1="1" y1="3.2" x2="33" y2="3.2" stroke={c} strokeWidth={s.width} />
-          <line x1="1" y1="6.8" x2="33" y2="6.8" stroke={c} strokeWidth={s.width} />
-        </>
-      ) : (
-        <line x1="1" y1="5" x2="33" y2="5" stroke={c} strokeWidth={s.width} strokeDasharray={s.dash} strokeLinecap={mode === 'ferry' ? 'round' : 'butt'} />
-      )}
-      {s.ties && [5, 12, 19, 26].map((x) => <line key={x} x1={x} y1="2" x2={x} y2="8" stroke={c} strokeWidth="1.2" />)}
-    </svg>
-  );
+/** A picture of the same little vehicle that drives on the globe. */
+export function ModeIcon({ mode }: { mode: Mode }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className="mode-icon" src={`/vehicles/icon-${mode}.webp`} alt="" loading="lazy" />;
 }
 
 /** Small glyphs for line badges. Drawn in one weight, white on the mode colour. */
@@ -113,5 +93,15 @@ export function LineBadge({ mode, children }: { mode: Mode; children?: React.Rea
       <ModeGlyph mode={mode} />
       {children ?? MODE_LABEL[mode]}
     </span>
+  );
+}
+
+export function Star({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }) {
+  return (
+    <button type="button" className="star" aria-pressed={on} aria-label={on ? `Unstar ${label}` : `Star ${label}`} title={on ? 'Starred' : 'Star'} onClick={(e) => { e.stopPropagation(); onClick(); }}>
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <path d="M10 1.8 12.5 7l5.7.6-4.3 3.9 1.2 5.6L10 14.2l-5.1 2.9 1.2-5.6L1.8 7.6 7.5 7Z" />
+      </svg>
+    </button>
   );
 }

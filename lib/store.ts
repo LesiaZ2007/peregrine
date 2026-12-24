@@ -110,6 +110,8 @@ export const K = {
   visited: 'pg:visited',
   wishlist: 'pg:wishlist',
   countries: 'pg:countries',
+  /** the day plans made on trip pages */
+  plans: 'pg:plans',
 } as const;
 
 export const EMPTY_SAVED: SavedTrip[] = [];

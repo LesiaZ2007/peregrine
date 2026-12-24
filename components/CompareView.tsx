@@ -10,9 +10,8 @@ import type { SearchSpec, Trip } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
 import ChatDock from './ChatDock';
 import { GuessAmount, GuessRange } from './Guess';
-import { MODE_LABEL, ModeChain, Sure } from './icons';
+import { MODE_LABEL, ModeChain, Sure, Star } from './icons';
 import Photo from './Photo';
-import { Star } from './TripSlip';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -44,7 +43,7 @@ export default function CompareView() {
             <b className="mono">{m(t.best.price + (t.best.extraEst ?? 0))}</b>{' '}
             <span className={`stamp ${t.best.source === 'live' ? 'live' : 'est'}`}>{t.best.source === 'live' ? 'live' : 'est.'}</span></>}
           <Sure sure={t.best.sure} />
-          {t.best.carrier && <div className="muted" style={{ fontSize: '0.78rem' }}>{t.best.carrier}</div>}
+          {t.best.carrier && <div className="muted" style={{ fontSize: '0.9rem' }}>{t.best.carrier}</div>}
         </>
       ),
     },
@@ -61,7 +60,7 @@ export default function CompareView() {
       cell: (t) => (
         <div style={{ display: 'grid', gap: 4 }}>
           {t.options.slice(1).map((o, i) => (
-            <span key={i} className="mono" style={{ fontSize: '0.8rem' }}>
+            <span key={i} className="mono" style={{ fontSize: '0.9rem' }}>
               {(o.legs?.map((l) => MODE_LABEL[l.mode]) ?? [MODE_LABEL[o.mode]]).filter((x, k, a) => k === 0 || a[k - 1] !== x).join(' + ')} {o.noFare && guessRange(o) ? <span className="guess">{guessText(...guessRange(o)!, cur)} rough estimate</span> : `${m(o.price + (o.extraEst ?? 0))} ${o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}`} · {duration(o.outMin)}
             </span>
           ))}
@@ -73,19 +72,19 @@ export default function CompareView() {
       label: 'Cheaper flights?',
       cell: (t) =>
         t.flightHint ? (
-          <span style={{ fontSize: '0.82rem' }}>
+          <span style={{ fontSize: '0.9rem' }}>
             {t.flightHint.noRealFare ? 'no live fare' : 'live fare listed'}{t.flightHint.airlines.length > 0 && <div className="muted">also check {t.flightHint.airlines.slice(0, 3).join(', ')}</div>}
           </span>
         ) : <span className="muted">—</span>,
     },
-    { label: 'What it’s like', cell: (t) => <span style={{ fontSize: '0.85rem' }}>{t.dest.blurb}</span> },
-    { label: 'Tags', cell: (t) => <span style={{ fontSize: '0.8rem' }}>{t.dest.tags.map((g) => g.replace(/-/g, ' ')).join(', ')}</span> },
-    { label: 'Best months', cell: (t) => <span style={{ fontSize: '0.8rem' }}>{t.dest.months.map((x) => MON[x - 1]).join(' ') || '—'}</span> },
+    { label: 'What it’s like', cell: (t) => <span style={{ fontSize: '0.9rem' }}>{t.dest.blurb}</span> },
+    { label: 'Tags', cell: (t) => <span style={{ fontSize: '0.9rem' }}>{t.dest.tags.map((g) => g.replace(/-/g, ' ')).join(', ')}</span> },
+    { label: 'Best months', cell: (t) => <span style={{ fontSize: '0.9rem' }}>{t.dest.months.map((x) => MON[x - 1]).join(' ') || '—'}</span> },
     { label: 'Match score', val: (t) => t.score, better: 'high', cell: (t) => <span className="mono">{t.score}/100</span> },
     {
       label: 'Book / check',
       cell: (t) => (
-        <div className="links" style={{ display: 'grid', gap: 2, fontSize: '0.8rem' }}>
+        <div className="links" style={{ display: 'grid', gap: 2, fontSize: '0.9rem' }}>
           {t.best.links.slice(0, 3).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}
         </div>
       ),
@@ -132,7 +131,7 @@ export default function CompareView() {
                       </div>
                       <button className="btn small ghost" onClick={() => acts.toggleCompare(t)} aria-label={`Remove ${t.dest.name}`}>×</button>
                     </div>
-                    {t.nearMiss?.length ? <div className="near-why" style={{ fontSize: '0.75rem', fontWeight: 400 }}>outside: {t.nearMiss.join('; ')}</div> : null}
+                    {t.nearMiss?.length ? <div className="near-why" style={{ fontSize: '0.9rem', fontWeight: 400 }}>outside: {t.nearMiss.join('; ')}</div> : null}
                   </th>
                 ))}
               </tr>

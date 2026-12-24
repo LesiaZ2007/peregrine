@@ -27,8 +27,8 @@ export default function PlaceBrowser({ places }: { places: Slim[] }) {
         <p className="muted" style={{ margin: 0 }}>Every way to get there from your home base, prices across your dates, what a day costs, and where to stay.</p>
       </div>
       <div className="row">
-        <input className="input" style={{ maxWidth: 420, fontSize: '1.05rem' }} autoFocus placeholder="Search a city, country or interest (e.g. Porto, Greece, ski)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search places" />
-        <span className="muted mono" style={{ fontSize: '0.85rem' }}>{hits.length} places</span>
+        <input className="input" style={{ maxWidth: 420, fontSize: '1.05rem' }} autoFocus placeholder="City, country or interest" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search places" />
+        <span className="muted mono" style={{ fontSize: '0.9rem' }}>{hits.length} places</span>
       </div>
       <div className="tags">
         <button className="tag" aria-pressed={!region} onClick={() => setRegion('')}>All regions</button>

@@ -14,6 +14,7 @@ Find cheap, interesting trips from wherever you are — by train, coach, plane, 
 - **What it really costs.** Travel plus beds, food, getting around and sights, itemised, with settings for where you sleep and how you eat.
 - **Multi-mode journeys.** Train to the port + ferry, fly + airport coach, fly to the mainland + ferry to the island: every leg is named and priced, and the legs add up to the total.
 - **Cheaper flights?** Each flight route gets the typical cheap fare for its distance, the budget airlines around both ends, and search links.
+- **A plan for the days away.** Every trip page can write a plan for the hours you're there, then change it to fit what you ask for: more like one stop, something else, or a whole new plan. Needs the free Groq key; it's saved in the browser.
 - **Near misses.** Places just outside your settings are listed with the reason and greyed on the map.
 - **The map.** Trains, coaches and ferries drawn along their real lines, flights as arcs between airports; drag, scroll or pinch to move around.
 - **Stars, compare, season plan.** Star places, compare up to four side by side, and lay out your upcoming weekends with a real price check for each.
@@ -90,4 +91,4 @@ npm run data:airports   # rebuild lib/data/airports.json from OurAirports
 
 ## Credits
 
-Timetables: [Transitous](https://transitous.org/sources/). Airports: [OurAirports](https://ourairports.com/data/) (public domain). Map data: Natural Earth via `world-atlas`. Town search: [Open-Meteo](https://open-meteo.com/) geocoding. Photos: Wikipedia / Wikimedia Commons.
+Timetables: [Transitous](https://transitous.org/sources/). Airports: [OurAirports](https://ourairports.com/data/) (public domain). Globe: NASA Blue Marble and Black Marble, borders from Natural Earth via `world-atlas`. City maps and road routes: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), routed by [OSRM](https://project-osrm.org/). Vehicles: [Kenney](https://kenney.nl/) (CC0). Fonts: Barlow (OFL). Town search: [Open-Meteo](https://open-meteo.com/) geocoding. Photos: Wikipedia / Wikimedia Commons.
