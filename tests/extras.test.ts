@@ -6,6 +6,7 @@ import { tripBrief } from '@/lib/brief';
 import { travelPrice } from '@/lib/guess';
 import { starsRows } from '@/lib/exporter';
 import { migrateStored } from '@/lib/migrate';
+import { travelCost } from '@/lib/pick';
 import { applyGroundFare, relaxSpec, runSearch } from '@/lib/search';
 import { DEFAULT_SPEC, DEFAULT_WHEN } from '@/lib/spec';
 import type { HomeBase, Option, SearchSpec, Trip } from '@/lib/types';
@@ -48,7 +49,7 @@ describe('stay costs', () => {
     const r = runSearch(spec(), { today: TODAY });
     for (const t of r.trips.slice(0, 10)) {
       expect(t.stayCost).toBe(costTotal(t.costs));
-      expect(t.total).toBe(t.best.price + t.stayCost);
+      expect(t.total).toBe(travelCost(t.best) + t.stayCost);
     }
   });
 });
@@ -171,7 +172,8 @@ describe('coach operators and price confidence', () => {
   });
 
   it('rates how sure each price is', () => {
-    const fare = { from: 'MAD', depart: '2026-11-06', ret: '2026-11-08', toAirport: 'LIS', name: 'Lisbon', country: 'Portugal', lat: 38.77, lon: -9.13, priceUsd: 40, stops: 0, carrier: 'Ryanair', link: 'x', source: 'Ryanair' as const };
+    const fare = { from: 'MAD', depart: '2026-11-06', ret: '2026-11-08', toAirport: 'LIS', name: 'Lisbon', country: 'Portugal', lat: 38.77, lon: -9.13, priceUsd: 40, stops: 0, carrier: 'Ryanair', link: 'x', source: 'Ryanair' as const,
+      outDep: '2026-11-06T18:10', outArr: '2026-11-06T18:40', inDep: '2026-11-08T19:00', inArr: '2026-11-08T21:20' };
     const live = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one }), { today: TODAY, flights: [fare] });
     expect(live.trips[0].options.find((o) => o.mode === 'flight')!.sure?.level).toBe(5);
     const guess = runSearch(spec({ scope: 'places', places: ['lisbon'], when: one }), { today: TODAY });

@@ -10,7 +10,7 @@ export function tripBrief(t: Trip, cur: Currency): string {
   const c = t.costs;
   return [
     `${t.dest.name} (${t.dest.country}) ${t.distanceKm}km from ${t.originLabel}`,
-    `dates ${t.window.label}, ${t.window.nights} nights, ${t.hoursThere}h there`,
+    `dates ${t.window.label}, ${t.window.nights} nights, ${t.best.hoursThere == null ? 'up to ' : ''}${t.hoursThere}h there`,
     t.best.noFare ? `best: ${t.best.mode} ${guessRange(t.best) ? guessText(...guessRange(t.best)!, cur) : '?'} rough estimate, no live fare (not a real price)` : `best: ${t.best.mode} ${money(t.best.price, cur)} ${t.best.source === 'live' ? 'live' : 'est.'}`,
     `options: ${opts}`,
     `stay&food est. ${money(t.stayCost, cur)} (beds ${money(c.beds, cur)}, food ${money(c.food, cur)}, local ${money(c.local, cur)}, sights ${money(c.sights, cur)})`,

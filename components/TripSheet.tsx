@@ -5,7 +5,7 @@ import { FOOD_LABEL, rates, STAY_LABEL } from '@/lib/costs';
 import { guessRange } from '@/lib/guess';
 import { hotelLinks } from '@/lib/links';
 import { bearingName, fmtCoord } from '@/lib/geo';
-import { duration, money } from '@/lib/money';
+import { duration, guessAmount, money } from '@/lib/money';
 import { useDialogFocus } from '@/lib/useDialogFocus';
 import type { Currency, SearchSpec, Trip } from '@/lib/types';
 import { GuessAmount, GuessRange } from './Guess';
@@ -285,11 +285,13 @@ export default function TripSheet({ trip: t, spec, close, starred, onStar, compa
             <table className="ledger">
               <tbody>
                 {t.alts.map((a) => (
-                  <tr key={a.window.depart} style={a.window.depart === t.window.depart ? { fontWeight: 700 } : undefined}>
+                  <tr key={a.window.label} style={a.window.label === t.window.label ? { fontWeight: 700 } : undefined}>
                     <td>{a.window.label}</td>
                     <td><LineBadge mode={a.mode} /></td>
-                    <td className="num">{money(a.price, cur)}</td>
-                    <td className="num muted">{money(a.total, cur)} all in</td>
+                    <td className="num">
+                      {a.guess && a.range ? <GuessRange low={a.range[0]} high={a.range[1]} cur={cur} /> : <>{money(a.price, cur)} <span className={`stamp ${a.source === 'live' ? 'live' : 'est'}`}>{a.source === 'live' ? 'live' : 'est.'}</span></>}
+                    </td>
+                    <td className="num muted">{a.guess ? guessAmount(a.total, cur) : money(a.total, cur)} all in</td>
                   </tr>
                 ))}
               </tbody>

@@ -2,6 +2,7 @@
 // labels it "est." with links to check. Live sources replace it where we have them.
 // Flights are never estimated.
 import { COUNTRIES } from './data/countries';
+import { bestCrossing, sameGround, type Crossing } from './ferries';
 import { linksFor } from './links';
 import { coachOperators, railOperators } from './operators';
 import type { Hop, Mode, Option, Region } from './types';
@@ -37,38 +38,6 @@ export interface Profile {
   departWeekday: number;
 }
 
-/** Islands and coasts with regular passenger (and car) ferries between them. */
-const FERRY_LINKS: [string, string, number][] = [
-  // [landA, landB, typical crossing hours]
-  ['eurasia', 'ireland', 3.5],
-  ['eurasia', 'balearics', 6],
-  ['eurasia', 'corsica', 6],
-  ['eurasia', 'sardinia', 8],
-  ['eurasia', 'sicily', 0.5],
-  ['sicily', 'malta', 1.75],
-  ['eurasia', 'malta', 9],
-  ['eurasia', 'greek-islands', 5],
-  ['eurasia', 'crete', 9],
-  ['greek-islands', 'crete', 3],
-  ['eurasia', 'croatian-islands', 1.5],
-  ['eurasia', 'gotland', 3.25],
-  ['eurasia', 'africa', 1.5],
-  ['eurasia', 'canaries', 32],
-  ['eurasia', 'faroe', 36],
-  ['faroe', 'iceland', 19],
-  ['eurasia', 'cyprus', 30],
-  ['africa', 'zanzibar', 2],
-  ['japan', 'korea', 3.5],
-  ['indonesia-java', 'bali', 1],
-  ['sardinia', 'corsica', 1],
-];
-
-export function ferryHours(a: string, b: string): number | null {
-  if (a === b) return null;
-  for (const [x, y, h] of FERRY_LINKS) if ((x === a && y === b) || (x === b && y === a)) return h;
-  return null;
-}
-
 /** Fare level by region: multiplier on a western-Europe baseline. */
 const PRICE_LEVEL: Partial<Record<Region, number>> = {
   'iberia': 0.85, 'france-benelux': 1, 'british-isles': 1.25, 'dach': 1.15, 'italy-malta': 0.8,
@@ -94,12 +63,15 @@ const round = (n: number) => Math.max(1, Math.round(n));
 const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : `${Math.round(h * 2) / 2} h`);
 /** return price for a foot passenger on a crossing of `h` hours */
 export const ferryLegPrice = (h: number, lvl = 1) => Math.round((14 + h * 8) * (0.7 + lvl * 0.3) * 2);
-/** Two-part journey where the crossing is part of a total fare: show both parts, summing to the total. */
-function split(totalRt: number, crossingRt: number, mode: Mode, groundNote: string, crossNote: string, totalMin: number, crossMin: number): Hop[] {
-  const cross = Math.min(crossingRt, totalRt * 0.6);
+/** A road or rail journey with a short crossing in it: every part shown, summing to the total. */
+function withCrossing(groundRt: number, c: Crossing, lvl: number, mode: Mode, word: string, groundMin: number): Hop[] {
+  const km = Math.max(1, c.toPortKm + c.fromPortKm);
+  const part = (share: number) => ({ price: Math.round(groundRt * share), min: Math.round(groundMin * share), source: 'estimate' as const });
+  const before = c.toPortKm / km;
   return [
-    { mode, note: groundNote, price: Math.round(totalRt - cross), source: 'estimate', min: Math.max(0, Math.round(totalMin - crossMin)) },
-    { mode: 'ferry', note: crossNote, price: Math.round(cross), source: 'estimate', min: Math.round(crossMin) },
+    { mode, note: `${word} to ${c.from}`, ...part(before) },
+    { mode: 'ferry', note: `ferry ${c.from} → ${c.to}, about ${hrs(c.hours)}`, price: ferryLegPrice(c.hours, lvl), source: 'estimate', min: Math.round(c.hours * 60) },
+    { mode, note: `${word} from ${c.to}`, ...part(1 - before) },
   ];
 }
 
@@ -134,86 +106,101 @@ export function estimateModes(l: Leg, p: Profile, modes: Record<Mode, boolean>):
   const toC = COUNTRIES[l.toCc];
   const rail = Math.min(fromC?.railScore ?? 1, toC?.railScore ?? 1);
   const bus = Math.min(fromC?.busScore ?? 1, toC?.busScore ?? 1);
-  const sameLand = l.fromLand === l.toLand;
-  const ferry = ferryHours(l.fromLand, l.toLand);
-  const overland = sameLand || (ferry !== null && ferry <= 2);
+  const a = { lat: l.fromLat, lon: l.fromLon, land: l.fromLand };
+  const b = { lat: l.toLat, lon: l.toLon, land: l.toLand };
+  const sameLand = sameGround(a, b);
+  // a crossing short enough to be part of a train, coach or car journey
+  const hop = sameLand ? null : bestCrossing(a, b, 2);
+  const overland = sameLand || hop !== null;
+  /** straight-line km you cover on the ground, round by the ports if there's a crossing */
+  const g = hop ? hop.toPortKm + hop.fromPortKm : d;
+  const hopMin = hop ? hop.hours * 60 + 30 : 0;
+  const hopRt = hop ? ferryLegPrice(hop.hours, lvl) : 0;
 
   // Flights are never estimated: they only appear with a real fare (see search.ts).
 
-  if (modes.train && overland && rail > 0 && d < 1800) {
-    const km = d * 1.25;
+  /** price and time of a ground mode, plus the crossing if there is one */
+  const ground = (mode: Mode, word: string, min: number, oneWay: number, spread: number, transfers: number, extra: Partial<Option>) =>
+    option(mode, l, min + hopMin, oneWay + hopRt / 2, spread, transfers + (hop ? 1 : 0), {
+      ...extra, legs: hop ? withCrossing(oneWay * 2, hop, lvl, mode, word, min) : undefined,
+    });
+
+  if (modes.train && overland && rail > 0 && g < 1800) {
+    const km = g * 1.25;
     const speed = [45, 55, 80, 125][rail];
-    const outMin = (km / speed) * 60 + 30 + (ferry ? ferry * 60 : 0);
-    const perKm = 0.11 * lvl;
-    let fare = Math.max(9, km * perKm) * dem;
+    const min = (km / speed) * 60 + 30;
+    let fare = Math.max(9, km * 0.11 * lvl) * dem;
     if (p.under26) fare *= 0.75;
     if (p.railcard) fare *= 0.7;
-    const transfers = Math.min(4, Math.floor(km / 450) + (rail < 2 ? 1 : 0));
-    const night = outMin > 8 * 60 && km > 600;
-    const railOps = railOperators([l.fromCc, l.toCc]);
-    out.push(option('train', l, outMin, fare, 2.2, transfers, {
-      links: [...railOps, ...linksFor('train', l)],
-      overnight: night, note: night ? 'a night train saves a hotel night' : undefined,
-      legs: ferry ? split(fare * 2, ferryLegPrice(ferry, lvl), 'train', 'train to the coast and on the other side', `ferry crossing, about ${hrs(ferry)}`, outMin, ferry * 60) : undefined,
+    const night = min + hopMin > 8 * 60 && km > 600;
+    out.push(ground('train', 'train', min, fare, 2.2, Math.min(4, Math.floor(km / 450) + (rail < 2 ? 1 : 0)), {
+      links: [...railOperators([l.fromCc, l.toCc]), ...linksFor('train', l)],
+      overnight: night, note: night ? 'may run into the night: check the timetable' : undefined,
     }));
   }
 
-  if (modes.bus && overland && bus > 0 && d < 2200) {
-    const km = d * 1.2;
-    const outMin = (km / 68) * 60 + 20 + (ferry ? ferry * 60 : 0);
+  if (modes.bus && overland && bus > 0 && g < 2200) {
+    const km = g * 1.2;
+    const min = (km / 68) * 60 + 20;
     const fare = Math.max(7, km * 0.045 * (0.5 + lvl / 2)) * (0.85 + dem * 0.15);
-    const night = outMin > 7 * 60;
+    const night = min + hopMin > 7 * 60;
     const ops = coachOperators([l.fromCc, l.toCc]);
-    out.push(option('bus', l, outMin, fare, 1.9, Math.floor(km / 900), {
+    out.push(ground('bus', 'coach', min, fare, 1.9, Math.floor(km / 900), {
       overnight: night,
       carrier: ops.length ? `${ops.map((x) => x.label).join(', ')}, FlixBus…` : undefined,
-      note: [night ? 'overnight coach' : '', ops.length ? `coach lines here: ${ops.map((x) => x.label).join(', ')}, FlixBus` : ''].filter(Boolean).join(' · ') || undefined,
+      note: [night ? 'may run into the night' : '', ops.length ? `coach lines here: ${ops.map((x) => x.label).join(', ')}, FlixBus` : ''].filter(Boolean).join(' · ') || undefined,
       links: [...ops, ...linksFor('bus', l)],
-      legs: ferry ? split(fare * 2, ferryLegPrice(ferry, lvl), 'bus', 'coach to the coast and on the other side', `ferry crossing, about ${hrs(ferry)}`, outMin, ferry * 60) : undefined,
     }));
   }
 
-  if (modes.ferry && ferry !== null && ferry > 0.4) {
-    const outMin = ferry * 60 + 90 + (d / 70) * 60 * 0.3;
-    const fare = (18 + ferry * 9 + d * 0.02) * (0.7 + lvl * 0.3);
-    const toPort: Mode = rail > 0 ? 'train' : 'bus';
-    // the way to the port is priced on its own: roughly a third of the distance by rail or coach
-    const portKm = d * 0.35;
-    const portFare = Math.max(6, portKm * (toPort === 'train' ? 0.09 : 0.05) * lvl) * 2;
-    const sail = ferryLegPrice(ferry, lvl);
-    out.push({
-      ...option('ferry', l, outMin, (portFare + sail) / 2, 1.7, 1, {
-        overnight: ferry >= 8, note: ferry >= 8 ? 'overnight sailing, cabin extra' : undefined,
-        legs: [
-          { mode: toPort, note: `${toPort === 'train' ? 'train' : 'coach'} to the port`, price: Math.round(portFare), source: 'estimate', min: Math.round(outMin - ferry * 60 - 90) },
-          { mode: 'ferry', note: `sailing, about ${hrs(ferry)}`, price: Math.round(sail), source: 'estimate', min: Math.round(ferry * 60) },
-        ],
-      }),
-    });
+  // longer sailings are their own way of travelling, always between two ports a ship really links
+  const sea = modes.ferry && !overland ? bestCrossing(a, b) : null;
+  if (sea) {
+    const byTrain = modes.train && rail > 0;
+    const toPort: Mode = byTrain || !modes.bus ? 'train' : 'bus';
+    const [speed, perKm, word] = toPort === 'train' ? [[45, 55, 80, 125][Math.max(1, rail)], 0.11, 'train'] : [68, 0.055, 'coach'];
+    const land = (km: number) => (km > 15
+      ? { price: Math.round(Math.max(3, km * 1.25 * (perKm as number) * lvl) * 2), min: Math.round(((km * 1.25) / (speed as number)) * 60 + 10) }
+      : null);
+    const before = land(sea.toPortKm);
+    const after = land(sea.fromPortKm);
+    const sail = ferryLegPrice(sea.hours, lvl);
+    const legs: Hop[] = [
+      ...(before ? [{ mode: toPort, note: `${word} to ${sea.from}`, source: 'estimate' as const, ...before }] : []),
+      { mode: 'ferry', note: `sail ${sea.from} → ${sea.to}, about ${hrs(sea.hours)}`, price: sail, source: 'estimate', min: Math.round(sea.hours * 60) },
+      ...(after ? [{ mode: toPort, note: `${word} from ${sea.to}`, source: 'estimate' as const, ...after }] : []),
+    ];
+    const total = legs.reduce((n, x) => n + (x.price ?? 0), 0);
+    const min = legs.reduce((n, x) => n + (x.min ?? 0), 0) + 90;
+    out.push(option('ferry', l, min, total / 2, 1.7, legs.length - 1, {
+      overnight: sea.hours >= 8, note: sea.hours >= 8 ? 'long sailing, cabin extra; not every day' : 'check sailing days', legs,
+    }));
   }
 
-  const roadOk = sameLand || (ferry !== null && ferry <= 10);
-  if (modes.rideshare && roadOk && d < 1100 && d > 40 && BLABLA.has(regionOf(l.fromCc, l.fromRegion) as Region)) {
-    const km = d * 1.3;
-    const outMin = (km / 82) * 60 + 25 + (ferry ? ferry * 60 : 0);
-    out.push(option('rideshare', l, outMin, Math.max(5, km * 0.055 * (0.6 + lvl * 0.4)), 1.5, 0, {
+  if (modes.rideshare && overland && g < 1100 && g > 40 && BLABLA.has(regionOf(l.fromCc, l.fromRegion) as Region)) {
+    const km = g * 1.3;
+    out.push(ground('rideshare', 'shared car', (km / 82) * 60 + 25, Math.max(5, km * 0.055 * (0.6 + lvl * 0.4)), 1.5, 0, {
       note: 'seat in a shared car, times depend on drivers',
-      legs: ferry ? split(Math.max(5, km * 0.055 * (0.6 + lvl * 0.4)) * 2, ferryLegPrice(ferry, lvl), 'rideshare', 'shared car', `foot passenger on the ferry, about ${hrs(ferry)}`, outMin, ferry * 60) : undefined,
     }));
   }
 
-  if (modes.drive && roadOk && d < 1500) {
-    const km = d * 1.3;
-    const outMin = (km / 85) * 60 + 15 + (ferry ? ferry * 60 + 60 : 0);
-    const costCar = km * 0.14 * (0.7 + lvl * 0.3) + (ferry ? 60 + ferry * 25 : 0);
-    const share = Math.min(Math.max(1, p.travellers), 4);
-    out.push(option('drive', l, outMin, costCar / share, 1.3, 0, {
-      note: `fuel and tolls split ${share} way${share > 1 ? 's' : ''}`,
-      legs: ferry ? [
-        { mode: 'drive', note: 'fuel and tolls, both ways', price: Math.round(((km * 0.14 * (0.7 + lvl * 0.3)) / share) * 2), source: 'estimate', min: Math.round(outMin - ferry * 60 - 60) },
-        { mode: 'ferry', note: `car ferry, about ${hrs(ferry)}`, price: Math.round(((60 + ferry * 25) / share) * 2), source: 'estimate', min: Math.round(ferry * 60) },
-      ] : undefined,
-    }));
+  // driving can use a longer car ferry too
+  const carSea = sameLand ? null : hop ?? bestCrossing(a, b, 10);
+  if (modes.drive && (sameLand || carSea)) {
+    const km = (carSea ? carSea.toPortKm + carSea.fromPortKm : d) * 1.3;
+    if (km < 1950) {
+      const share = Math.min(Math.max(1, p.travellers), 4);
+      const road = (km * 0.14 * (0.7 + lvl * 0.3)) / share;
+      const boat = carSea ? (60 + carSea.hours * 25) / share : 0;
+      const roadMin = (km / 85) * 60 + 15;
+      out.push(option('drive', l, roadMin + (carSea ? carSea.hours * 60 + 60 : 0), road + boat, 1.3, 0, {
+        note: `fuel and tolls split ${share} way${share > 1 ? 's' : ''}`,
+        legs: carSea ? [
+          { mode: 'drive', note: 'fuel and tolls, both ways', price: Math.round(road * 2), source: 'estimate', min: Math.round(roadMin) },
+          { mode: 'ferry', note: `car ferry ${carSea.from} → ${carSea.to}, about ${hrs(carSea.hours)}`, price: Math.round(boat * 2), source: 'estimate', min: Math.round(carSea.hours * 60) },
+        ] : undefined,
+      }));
+    }
   }
 
   return out;

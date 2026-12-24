@@ -1,10 +1,10 @@
 // Server-side gathering of real fares from free sources.
 import 'server-only';
 import { airport } from './catalog';
-import { hours } from './dates';
 import { cityId, flixLink, rides, type Ride } from './providers/flixbus';
 import { roundTrips, ryanairLink } from './providers/ryanair';
 import { explore, hasSerp } from './providers/serp';
+import { bestPair, isNight, wallHours } from './pairs';
 import type { LiveRequest } from './search';
 import type { FlightFare, GroundFare } from './types';
 
@@ -100,22 +100,19 @@ export interface BusQuery {
   fromName: string; fromLat: number; fromLon: number;
   toName: string; toLat: number; toLon: number;
   depart: string; ret: string; leaveAfter: string; backBy: string; overnight: boolean;
+  minHoursThere?: number; maxLegHours?: number;
 }
 
-const clock = (iso: string) => hours(iso.slice(11, 16));
-
-/** Cheapest real FlixBus round trip that fits your hours, or null if there's no service. */
+/** Best-value real FlixBus round trip that fits your hours, or null if there's no service. */
 export async function busFare(q: BusQuery, until = Infinity): Promise<{ fare: GroundFare | null; out: Ride[]; back: Ride[] }> {
   const [a, b] = await Promise.all([cityId(q.fromName, q.fromLat, q.fromLon, until), cityId(q.toName, q.toLat, q.toLon, until)]);
   if (!a || !b) return { fare: null, out: [], back: [] };
   const [outAll, backAll] = await Promise.all([rides(a, b, q.depart, until), rides(b, a, q.ret, until)]);
-  const out = outAll.filter((r) => r.dep.slice(0, 10) === q.depart && clock(r.dep) >= hours(q.leaveAfter));
-  const back = backAll.filter((r) => r.dep.slice(0, 10) === q.ret && r.arr.slice(0, 10) === q.ret && clock(r.arr) <= hours(q.backBy));
-  if (!out.length || !back.length) return { fare: null, out, back };
-  const o = out.reduce((m, r) => (r.priceEur < m.priceEur ? r : m));
-  const r = back.reduce((m, x) => (x.priceEur < m.priceEur ? x : m));
-  const night = (x: Ride) => clock(x.dep) >= 20 || clock(x.dep) < 5;
-  if (!q.overnight && (night(o) || night(r))) return { fare: null, out, back };
+  const out = outAll.filter((r) => wallHours(r.dep) >= wallHours(`${q.depart}T${q.leaveAfter}`));
+  const back = backAll.filter((r) => wallHours(r.arr) <= wallHours(`${q.ret}T${q.backBy}`));
+  const pair = bestPair(out, back, { ...q, minHoursThere: q.minHoursThere ?? 0, maxLegHours: q.maxLegHours ?? Infinity });
+  if (!pair) return { fare: null, out, back };
+  const { out: o, back: r } = pair;
   return {
     out, back,
     fare: {
@@ -126,7 +123,10 @@ export async function busFare(q: BusQuery, until = Infinity): Promise<{ fare: Gr
       carrier: 'FlixBus',
       note: `out ${o.dep.slice(11, 16)}, back ${r.dep.slice(11, 16)}`,
       link: flixLink(a, b, q.depart, q.ret),
-      overnight: night(o),
+      overnight: isNight(o) || isNight(r),
+      hoursThere: pair.hoursThere,
+      nightsAboard: pair.nightsAboard,
+      times: { outDep: o.dep.slice(0, 16), outArr: o.arr.slice(0, 16), inDep: r.dep.slice(0, 16), inArr: r.arr.slice(0, 16) },
     },
   };
 }

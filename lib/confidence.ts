@@ -32,6 +32,7 @@ function modeGuess(mode: Mode, km: number, cc: string[]): Sureness {
 
 /** Confidence in an option's total price. Multi-leg journeys are as sure as their least sure leg. */
 export function sureness(o: Option, km: number, cc: string[]): Sureness {
+  if (o.source === 'live' && o.timesUnchecked) return { level: o.extraEst ? 3 : 4, why: 'real fare for your dates, but its departure times aren’t checked against your hours' };
   if (o.source === 'live' && !o.extraEst) return { level: 5, why: 'real fare for your dates' };
   if (o.noFare) return { level: 1, why: 'rough estimate from typical fares for the distance; no live fare for these dates' };
   if (o.legs?.length) {
