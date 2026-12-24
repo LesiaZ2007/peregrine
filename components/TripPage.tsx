@@ -351,7 +351,7 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
 
       <footer className="tp-in tp-credit">
         {guide ? <>Main photo by {guide.photoBy}. Sights: {guide.sights.map((s) => `${s.name} by ${s.by} (${s.license})`).join('; ')}. All from Wikimedia Commons, resized. </>
-          : d.imagePage ? <>Photo from <a href={d.imagePage} target="_blank" rel="noreferrer">Wikipedia / Wikimedia Commons</a>. </> : null}
+          : d.imagePage ? <>Photos from <a href={d.imagePage} target="_blank" rel="noreferrer">Wikipedia / Wikimedia Commons</a>. </> : null}
         Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>. Timetables from <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous</a>. Real fares come from Ryanair, Google Flights and FlixBus. Everything marked ≈ is an estimate from local price levels.
       </footer>
     </>

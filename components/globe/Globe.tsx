@@ -44,7 +44,7 @@ export default function Globe({ origins, trips, near, shapeOf, lit, follow, setH
   const calls = useRef({ setHot, pick });
   useEffect(() => { calls.current = { setHot, pick }; });
   const firstLook = useRef(look);
-  const fromMap = useRef(false); // pointing at a pin lights it without moving the map under the pointer
+  const last = useRef<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -52,7 +52,7 @@ export default function Globe({ origins, trips, near, shapeOf, lit, follow, setH
     import('./engine')
       .then(({ createGlobe }) => {
         if (!live) return;
-        globe.current = createGlobe(el, { hot: (k) => { fromMap.current = true; calls.current.setHot(k); }, pick: (k) => calls.current.pick(k) }, firstLook.current);
+        globe.current = createGlobe(el, { hot: (k) => calls.current.setHot(k), pick: (k) => calls.current.pick(k) }, firstLook.current);
         setState('ready');
       })
       .catch(() => live && setState('failed')); // no WebGL: the list still has everything
@@ -68,7 +68,12 @@ export default function Globe({ origins, trips, near, shapeOf, lit, follow, setH
   );
   useEffect(() => { globe.current?.setTrips(shown, origins); }, [shown, origins, state]);
   useEffect(() => { globe.current?.look(look); }, [look, state]);
-  useEffect(() => { globe.current?.light(lit, follow && !fromMap.current); fromMap.current = false; }, [lit, follow, state, shown]);
+  // only a new place on a phone moves the map: with a mouse, the map stays where you put it
+  useEffect(() => {
+    if (!globe.current) return;
+    globe.current.light(lit, follow && lit !== last.current && matchMedia('(max-width: 900px)').matches);
+    last.current = lit;
+  }, [lit, follow, state, shown]);
 
   useImperativeHandle(ref, () => ({
     dive: (key) => globe.current?.dive(key) ?? Promise.resolve({ x: innerWidth / 2, y: innerHeight / 2 }),

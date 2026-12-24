@@ -8,9 +8,11 @@ import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
 import { K, useStored } from '@/lib/store';
 import type { SearchSpec, Trip } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
+import type { Idea } from '@/lib/ideas';
 import ChatDock from './ChatDock';
 import { GuessAmount, GuessRange } from './Guess';
 import { MODE_LABEL, ModeChain, Sure, Star } from './icons';
+import Ideas from './Ideas';
 import Photo from './Photo';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -23,11 +25,12 @@ interface Row {
   cell: (t: Trip) => React.ReactNode;
 }
 
-export default function CompareView() {
+export default function CompareView({ ideas }: { ideas: Idea[][] }) {
   const [stored] = useStored<SearchSpec>(K.spec, DEFAULT_SPEC);
   const spec = useMemo(() => normalizeSpec(stored), [stored]);
   const cur = spec.currency;
   const acts = useTripActions(cur);
+  const starred = acts.starred.map((s) => s.trip).filter((t) => !acts.inCompare(t)).slice(0, 6);
   const list = acts.compare;
   const m = (v: number) => money(v, cur);
 
@@ -112,7 +115,7 @@ export default function CompareView() {
       {!list.length ? (
         <div className="empty">
           <h3>Nothing to compare yet</h3>
-          <p>Press <b>+ cmp</b> on any result, or Compare in a trip’s details. <Link href="/">Back to the planner</Link></p>
+          <p>Press <b>Compare</b> on any place in <Link href="/">the planner</Link>{starred.length ? ', or add one you’ve starred.' : ', or look one up below.'}</p>
         </div>
       ) : (
         <div className="cmp-scroll">
@@ -152,6 +155,20 @@ export default function CompareView() {
           </table>
         </div>
       )}
+
+      {list.length < 2 && starred.length > 0 && (
+        <section className="ideas">
+          <h2>{list.length ? 'Add another to see which wins' : 'Your starred places'}</h2>
+          <div>
+            {starred.map((t) => (
+              <button type="button" key={t.key} onClick={() => acts.toggleCompare(t)} aria-label={`Compare ${t.dest.name}`}>
+                <Photo dest={t.dest} w={500} /><b>{t.dest.name}</b><small>{t.dest.country}, about {money(t.total, cur)}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {!list.length && !starred.length && <Ideas months={ideas} />}
 
       <ChatDock
         context={() => chatContext({ spec, compare: list, starred: acts.starred.map((s) => s.trip), page: 'compare' })}

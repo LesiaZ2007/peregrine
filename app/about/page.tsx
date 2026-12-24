@@ -62,7 +62,7 @@ export default function About() {
           <p>
             Timetables: <a href="https://transitous.org/sources/">Transitous</a> and its open data sources. Airports:{' '}
             <a href="https://ourairports.com/data/">OurAirports</a> (public domain). Globe: NASA Blue Marble and Black Marble, with borders from Natural Earth. City maps and driving routes: ©{' '}
-            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, routed by OSRM. Vehicles: Kenney (CC0). Photos: Wikimedia Commons, credited on each trip page. Town search:
+            <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, routed by OSRM. Vehicles: Kenney (CC0). Photos: Wikimedia Commons, credited on each trip page. Sights and their descriptions: <a href="https://en.wikipedia.org">Wikipedia</a> (CC BY-SA), each linked to its article. Town search:
             Open-Meteo geocoding. Fares: Ryanair, FlixBus, Google Flights via SerpApi.
           </p>
           <p>

@@ -6,6 +6,8 @@ export interface PlanItem {
   when: string; title: string; text: string; lat?: number; lon?: number;
   /** we looked and no place with this name turned up nearby */
   lost?: boolean;
+  /** what English Wikipedia calls it, to find a photo */
+  wiki?: string;
 }
 export interface MyPlan { at: string; items: PlanItem[] }
 export type Plans = Record<string, MyPlan>;
@@ -62,8 +64,9 @@ export function withSpots(items: PlanItem[], raw: unknown): PlanItem[] {
   const all = (Array.isArray(raw) ? raw : []) as Partial<PlanItem>[];
   return items.map((s) => {
     const r = all.find((x) => x?.title === s.title);
-    if (typeof r?.lat === 'number' && typeof r.lon === 'number') return { ...s, lat: r.lat, lon: r.lon };
-    return r?.lost === true ? { ...s, lost: true } : s;
+    const named = typeof r?.wiki === 'string' && r.wiki ? { ...s, wiki: r.wiki.slice(0, 100) } : s;
+    if (typeof r?.lat === 'number' && typeof r.lon === 'number') return { ...named, lat: r.lat, lon: r.lon };
+    return r?.lost === true ? { ...named, lost: true } : named;
   });
 }
 
@@ -71,7 +74,7 @@ export function withSpots(items: PlanItem[], raw: unknown): PlanItem[] {
 export function keepSpots(next: PlanItem[], known: PlanItem[]): PlanItem[] {
   return next.map((s) => {
     const k = known.find((o) => o.lat != null && o.title.toLowerCase() === s.title.toLowerCase());
-    return k ? { when: s.when, title: s.title, text: s.text, lat: k.lat, lon: k.lon } : s;
+    return k ? { when: s.when, title: s.title, text: s.text, lat: k.lat, lon: k.lon, ...(k.wiki ? { wiki: k.wiki } : {}) } : s;
   });
 }
 

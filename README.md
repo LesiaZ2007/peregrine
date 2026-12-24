@@ -56,7 +56,7 @@ Without a key, Ryanair and FlixBus fares still work.
 GROQ_API_KEY=
 ```
 
-Photos are Wikipedia lead images (Wikimedia Commons), refreshed with `npm run data:images`.
+Photos are Wikipedia lead images (Wikimedia Commons), refreshed with `npm run data:images`. Sights, their short descriptions (CC BY-SA) and the photos beside plan stops come from the Wikipedia API, asked by the visitor's browser one request at a time.
 
 ## Deploying
 

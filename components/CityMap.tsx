@@ -3,10 +3,39 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Destination } from '@/lib/types';
 
 export interface Stop { title: string; when: string; text: string; lat?: number; lon?: number }
-interface MapFile { c: [number, number, number]; park?: string; water?: string; minor?: string; major?: string; rail?: string; walk?: string }
+export interface MapFile { c: [number, number, number]; park?: string; water?: string; minor?: string; major?: string; rail?: string; walk?: string }
 
 const PARTS = ['park', 'water', 'minor', 'major', 'rail', 'walk'] as const;
 const R = 27; // stop marker radius, on a 1000-wide map
+
+/** A town's street map, if there is one. */
+export function useCityMap(id: string | null): MapFile | null {
+  const [map, setMap] = useState<MapFile | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    const ctrl = new AbortController();
+    fetch(`/guides/${id}.json`, { signal: ctrl.signal }).then((r) => r.json() as Promise<MapFile>).then(setMap).catch(() => {});
+    return () => ctrl.abort();
+  }, [id]);
+  return map;
+}
+
+/** The streets around one spot, cut from the big map on the same page. Null when the spot is off the map. */
+export function StreetCrop({ map, id, lat, lon }: { map: MapFile; id: string; lat: number; lon: number }) {
+  const at = mapPoint(map.c, lat, lon);
+  if (!at) return null;
+  return (
+    <svg viewBox={`${at[0] - 88} ${at[1] - 66} 176 132`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <use href={`#streets-${id}`} />
+      <circle className="here" cx={at[0]} cy={at[1]} r="11" />
+    </svg>
+  );
+}
+export function mapPoint([lat0, lon0, km]: MapFile['c'], lat: number, lon: number): [number, number] | null {
+  const x = (((lon - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111.2) / km) * 500;
+  const y = ((-(lat - lat0) * 111.2) / km) * 500;
+  return Math.hypot(x, y) > 420 ? null : [500 + x, 500 + y];
+}
 
 /** Where each stop's number goes: on its spot, nudged apart, or on the rim with an arrow if it's out of town. */
 function layout([lat, lon, km]: MapFile['c'], stops: { lat: number; lon: number }[]) {
@@ -25,10 +54,16 @@ function layout([lat, lon, km]: MapFile['c'], stops: { lat: number; lon: number 
         const [a, b] = [out[i], out[j]];
         let dx = b.x - a.x, dy = b.y - a.y, h = Math.hypot(dx, dy);
         if (h >= R * 2.5) continue;
-        if (h < 1) { dx = 1; dy = 0; h = 1; }
+        if (h < 1) { dx = 0.7; dy = 0.7; h = 1; }
         const f = (R * 2.5 - h) / 2 / h;
-        if (!a.off) { a.x -= dx * f; a.y -= dy * f; }
-        if (!b.off) { b.x += dx * f; b.y += dy * f; }
+        a.x -= dx * f; a.y -= dy * f;
+        b.x += dx * f; b.y += dy * f;
+        // the ones out of town slide along the rim
+        for (const s of [a, b]) {
+          if (!s.off) continue;
+          const k = (490 - R) / Math.hypot(s.x - 500, s.y - 500);
+          s.x = 500 + (s.x - 500) * k; s.y = 500 + (s.y - 500) * k;
+        }
       }
     }
   }
@@ -36,13 +71,7 @@ function layout([lat, lon, km]: MapFile['c'], stops: { lat: number; lon: number 
 }
 
 /** The city as a little planet: real streets on a disc, the plan's stops numbered, the vehicle circling it. */
-export default function CityMap({ dest, stops, on, setOn, walk = true, vehicles }: { dest: Destination; stops: Stop[]; on: number; setOn: (i: number) => void; walk?: boolean; vehicles: string[] }) {
-  const [map, setMap] = useState<MapFile | null>(null);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    fetch(`/guides/${dest.id}.json`, { signal: ctrl.signal }).then((r) => r.json() as Promise<MapFile>).then(setMap).catch(() => {});
-    return () => ctrl.abort();
-  }, [dest.id]);
+export default function CityMap({ map, dest, stops, on, setOn, walk = true, vehicles }: { map: MapFile | null; dest: Destination; stops: Stop[]; on: number; setOn: (i: number) => void; walk?: boolean; vehicles: string[] }) {
   // only stops with a known spot, each remembering its number in the plan
   const at = useMemo(() => {
     if (!map) return [];
@@ -57,8 +86,10 @@ export default function CityMap({ dest, stops, on, setOn, walk = true, vehicles 
       <div className="tp-disc">
         {map && (
           <svg viewBox="0 0 1000 1000" role="img" aria-label={`Street map of ${dest.name} with the plan’s stops numbered`}>
-            <circle className="land" cx="500" cy="500" r="500" />
-            {PARTS.map((p) => map[p] && (walk || p !== 'walk') && <path key={p} className={p} d={map[p]} fillRule={p === 'water' ? 'evenodd' : undefined} />)}
+            <g id={`streets-${dest.id}`}>
+              <circle className="land" cx="500" cy="500" r="500" />
+              {PARTS.map((p) => map[p] && (walk || p !== 'walk') && <path key={p} className={p} d={map[p]} fillRule={p === 'water' ? 'evenodd' : undefined} />)}
+            </g>
             {at.map((s, i) => !s.off && (
               <g key={i}>
                 <path className="tie" d={`M${s.tx} ${s.ty}L${s.x} ${s.y}`} />

@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "peregrine",
   "main": ".open-next/worker.js",
+  // fixes pages that turn into a 500 on Workers; explained in the script
+  "build": { "command": "node scripts/patch-worker.mjs" },
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,

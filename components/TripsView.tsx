@@ -1,4 +1,6 @@
 'use client';
+import type { Idea } from '@/lib/ideas';
+import Ideas from './Ideas';
 import Link from 'next/link';
 import { useMemo, useRef, useState } from 'react';
 import { chatContext } from '@/lib/brief';
@@ -20,7 +22,7 @@ type Cands = { state: 'loading' | 'done' | 'error'; trips: Trip[]; msg?: string 
 
 const flag = (cc: string) => (/^[A-Z]{2}$/.test(cc) && cc !== 'XK' ? String.fromCodePoint(...[...cc].map((ch) => 0x1f1a5 + ch.charCodeAt(0))) : '🏳');
 
-export default function TripsView({ names, ccOf, countries }: { names: Record<string, string>; ccOf: Record<string, string>; countries: { cc: string; name: string }[] }) {
+export default function TripsView({ ideas, names, ccOf, countries }: { ideas: Idea[][]; names: Record<string, string>; ccOf: Record<string, string>; countries: { cc: string; name: string }[] }) {
   const [stored] = useStored<SearchSpec>(K.spec, DEFAULT_SPEC);
   const spec = useMemo(() => normalizeSpec(stored), [stored]);
   const cur = spec.currency;
@@ -129,6 +131,14 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
       </div>
 
       {msg && <div className="notes"><p>{msg}</p></div>}
+
+      {!acts.starred.length && (
+        <div className="empty">
+          <h3>Star a few places first</h3>
+          <p>They show up here to drop into a weekend. Find them in <Link href="/">the planner</Link>, or open one of these.</p>
+          <Ideas months={ideas} />
+        </div>
+      )}
 
       <section>
         <h2>Season plan</h2>
