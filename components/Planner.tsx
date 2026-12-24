@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { decodeSpec, DEFAULT_SPEC, encodeSpec, normalizeSpec } from '@/lib/spec';
+import { openSearch, packSearch, searchUrl } from '@/lib/share';
+import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
 import Link from 'next/link';
 import { rechoose, travelCost } from '@/lib/pick';
 import { localToday, shortDay } from '@/lib/dates';
@@ -19,6 +20,7 @@ import Ideas from './Ideas';
 import { MODE_WORD } from './icons';
 import { SORT, tagName, type CatalogEntry, type CountryEntry, type SecId } from './PlanForm';
 import Settings from './Settings';
+import ShareButton from './ShareButton';
 import TripPage from './TripPage';
 import TripRow from './TripRow';
 
@@ -35,6 +37,8 @@ export default function Planner({ catalog, countries, hasLive, ideas, demo = fal
   const ccOf = useMemo(() => new Map(catalog.map((c) => [c.id, c.cc])), [catalog]);
   const beenCountries = useMemo(() => [...new Set([...beenCc, ...visited.map((id) => ccOf.get(id)).filter((x): x is string => !!x)])], [beenCc, visited, ccOf]);
   const [presets, setPresets] = useStored<SavedPreset[]>(K.presets, EMPTY_PRESETS, demo);
+  const [own, setOwn] = useStored<SearchSpec | null>(K.own, null, demo);
+  const [sent, setSent] = useState<'ok' | 'bad' | null>(null);
   const spec = useMemo(() => normalizeSpec(stored), [stored]);
   const acts = useTripActions(spec.currency, demo);
 
@@ -112,7 +116,7 @@ export default function Planner({ catalog, countries, hasLive, ideas, demo = fal
     if (booted.current) return;
     booted.current = true;
     const shared = new URLSearchParams(window.location.search).get('s');
-    const fromLink = shared ? decodeSpec(shared) : null;
+    const fromLink = shared ? openSearch(shared, localToday()) : null;
     // read the device's settings directly: on the first render the stored value isn't hydrated yet
     let saved: SearchSpec | null = null;
     try {
@@ -121,13 +125,18 @@ export default function Planner({ catalog, countries, hasLive, ideas, demo = fal
     } catch { /* private mode */ }
     const first = fromLink ?? (saved?.origins.length ? saved : null);
     if (fromLink) {
+      // keep the visitor's own settings safe, unless an earlier link already did
+      if (saved?.origins.length && packSearch(saved) !== packSearch(fromLink)) setOwn((o) => o ?? saved);
       setStored(fromLink);
+    }
+    if (shared) {
+      setTimeout(() => setSent(fromLink ? 'ok' : 'bad'), 0);
       window.history.replaceState(window.history.state, '', window.location.pathname);
     }
     if (first) {
       setTimeout(() => run(first), 0);
     }
-  }, [run, setStored]);
+  }, [run, setStored, setOwn]);
 
   // sorting is instant and client-side, so it doesn't make results "stale"
   const sansSort = (x: SearchSpec) => JSON.stringify({ ...x, sort: 'score', currency: 'USD' });
@@ -214,6 +223,7 @@ export default function Planner({ catalog, countries, hasLive, ideas, demo = fal
               </p>
               <div className="home-bar">
                 <button type="button" className="btn" onClick={() => openSettings(null)}>All settings</button>
+                {!demo && <ShareButton className="btn lt" title="A trip search on Peregrine" link={() => searchUrl(window.location.origin, spec)} tells="It has your search settings and starting city, not the places you’ve been or wished for." />}
                 <label><span>Sort by</span>
                   <select className="input" aria-label="Sort by" value={spec.sort} onChange={(e) => { setHot(null); set({ sort: e.target.value as SortKey }); }}>
                     {(Object.keys(SORT) as SortKey[]).map((k) => <option key={k} value={k}>{SORT[k]}</option>)}
@@ -231,6 +241,9 @@ export default function Planner({ catalog, countries, hasLive, ideas, demo = fal
           )}
         </div>
         <div className="home-list" aria-busy={loading}>
+          {own && <p className="home-say sent">You’re looking at a search someone shared. <button type="button" onClick={() => { const back = normalizeSpec(own); setStored(back); setOwn(null); setSent(null); search(back); }}>Back to my search</button> or <button type="button" onClick={() => { setOwn(null); setSent(null); }}>keep this one</button>.</p>}
+          {!own && sent === 'ok' && <p className="home-say sent">Someone shared this search with you. Change anything you like, starting with where you leave from.</p>}
+          {sent === 'bad' && <p className="home-say sent" role="alert">That link is broken or cut short. Ask for it again, or start your own search.</p>}
           {loading && <><div className="loading-bar" /><p className="home-say" role="status">Checking trains, coaches, flights and ferries…</p></>}
           {loading && !trips.length && Array.from({ length: 4 }, (_, i) => <div className="r r-wait" key={i} aria-hidden="true"><div className="r-im" /><div className="r-tx"><u /><u /><u /><u /></div></div>)}
           {!spec.origins.length && !loading && ideas && <Ideas months={ideas} />}
@@ -265,7 +278,7 @@ export default function Planner({ catalog, countries, hasLive, ideas, demo = fal
           presets={presets} savePreset={(name) => setPresets((p) => [...p.filter((x) => x.name !== name), { id: `${Date.now()}`, name, spec }])}
           done={loading ? 'Searching…' : !res || stale ? 'Find trips' : `Show ${trips.length} place${trips.length === 1 ? '' : 's'}`}
           onDone={() => { if (!loading && (!res || stale)) search(spec); back(); }}
-          close={back} shareUrl={() => `${window.location.origin}/?s=${encodeSpec(spec)}`}
+          close={back}
         />
       )}
 

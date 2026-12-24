@@ -28,20 +28,21 @@ async function ask(text: string, near: Spot): Promise<Hit[]> {
   return (await res.json()) as Hit[];
 }
 
-/** The nearest place with that name, null if there is none, undefined if we couldn't ask. Only trips out of town (`away`) may be far off. */
-export async function findSpot(name: string, town: string, near: Spot, away = false): Promise<Spot | null | undefined> {
-  const key = `${name.toLowerCase()}|${near.lat.toFixed(2)},${near.lon.toFixed(2)}|${away}`;
+/** The nearest place with that name, null if there is none, undefined if we couldn't ask. Only trips out of town (`away`) may be far off; `least` skips a street in town named after the place you mean. */
+export async function findSpot(name: string, town: string, near: Spot, away = false, least = 0): Promise<Spot | null | undefined> {
+  const key = `${name.toLowerCase()}|${near.lat.toFixed(2)},${near.lon.toFixed(2)}|${away}|${least}`;
   if (cache.has(key)) return cache.get(key);
   try {
     const nearest = (hits: Hit[]) => hits
-      .filter((h) => sameName(name, h.name) && !/parking|office|ticket|toll/.test(h.category ?? ''))
+      // "Via Orvieto" is a street in the next town, not Orvieto
+      .filter((h) => !(least > 0 && h.type === 'ADDRESS') && sameName(name, h.name) && !/parking|office|ticket|toll/.test(h.category ?? ''))
       .map((h) => {
         const km = haversine(near.lat, near.lon, h.lat, h.lon);
         // the place itself beats a longer name, a business or a stop named after it. For a trip out of town, near matters little
         const off = (h.name.toLowerCase() === name.toLowerCase() ? 0 : 3) + (BUSINESS.test(h.category ?? '') ? 3 : 0) + (h.type === 'STOP' ? 1 : 0);
         return { lat: h.lat, lon: h.lon, km, rank: (away ? km / 10 : km) + off };
       })
-      .filter((h) => h.km <= (COMMON.test(name) ? IN_TOWN_KM : away ? REACH_KM : CITY_KM))
+      .filter((h) => h.km >= least && h.km <= (COMMON.test(name) ? IN_TOWN_KM : away ? REACH_KM : CITY_KM))
       .sort((a, b) => a.rank - b.rank)[0];
     const hits = await ask(name, near);
     let best = nearest(hits);

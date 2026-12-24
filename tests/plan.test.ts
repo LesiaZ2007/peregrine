@@ -109,6 +109,10 @@ describe('finding a spot', () => {
     hits([{ type: 'PLACE', name: 'Quiosque Sintra', category: 'cafe_16', lat: 51.39, lon: 12.37 }, { type: 'PLACE', name: 'Sintra', category: 'town', lat: 51.34, lon: 12.7 }]);
     expect(await findSpot('Sintra', 'Leipzig', near, true)).toEqual({ lat: 51.34, lon: 12.7 });
   });
+  it('takes the town for a day trip, not a street or a stop in this town named after it', async () => {
+    hits([{ type: 'ADDRESS', name: 'Orvieto', category: '', lat: 51.42, lon: 12.37 }, { type: 'STOP', name: 'Orvieto', category: '', lat: 51.345, lon: 12.375 }, { type: 'PLACE', name: 'Orvieto', category: 'town', lat: 51.34, lon: 12.9 }]);
+    expect(await findSpot('Orvieto', 'Leipzig', near, true, 8)).toEqual({ lat: 51.34, lon: 12.9 });
+  });
   it('says it could not ask when the service is down', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
     expect(await findSpot('Somewhere', 'Leipzig', near)).toBeUndefined();

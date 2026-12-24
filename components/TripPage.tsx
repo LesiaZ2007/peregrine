@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FOOD_LABEL, rates, STAY_LABEL } from '@/lib/costs';
 import { GUIDE_IDS } from '@/lib/data/guideIds';
 import type { Guide } from '@/lib/data/guides';
@@ -9,6 +9,8 @@ import { bearingName, haversine } from '@/lib/geo';
 import { guessRange, travelPrice } from '@/lib/guess';
 import { hotelLinks } from '@/lib/links';
 import { approx, duration, guessAmount, guessText, money } from '@/lib/money';
+import type { PlanItem } from '@/lib/plan';
+import { tripUrl } from '@/lib/share';
 import type { Currency, SearchSpec, Trip } from '@/lib/types';
 import { useDialogFocus } from '@/lib/useDialogFocus';
 import { clockText, dayName, hourAt, planTimes, shortDates, tripClock } from '@/lib/weekend';
@@ -16,6 +18,7 @@ import HeroPhoto from './HeroPhoto';
 import { MODE_WORD, ModeIcon } from './icons';
 import Photo from './Photo';
 import { tagName } from './PlanForm';
+import ShareButton from './ShareButton';
 import TripPlan from './TripPlan';
 import WaysThere from './WaysThere';
 
@@ -63,6 +66,9 @@ interface Props {
   onSwap?: (t: Trip) => void;
   /** the demo page keeps nothing */
   demo?: boolean;
+  /** the plan that came with a shared link, and a line about it */
+  plan?: PlanItem[];
+  note?: ReactNode;
   /** where on screen to open out from */
   from?: { x: number; y: number };
   /** shrinking back to the map */
@@ -106,7 +112,7 @@ export default function TripPage(p: Props) {
   );
 }
 
-function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been, onBeen, wished, onWish, hidden = false, onHide, others = NO_TRIPS, onSwap, demo, step }: Props & { step?: (d: number) => void }) {
+function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been, onBeen, wished, onWish, hidden = false, onHide, others = NO_TRIPS, onSwap, demo, step, plan, note }: Props & { step?: (d: number) => void }) {
   const cur = spec.currency;
   const d = t.dest;
   const mode = t.best.mode;
@@ -203,6 +209,8 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
     .slice(0, 3), [others, d, t.total]);
 
   const book = t.best.links[0];
+  const stops = useRef<PlanItem[]>([]);
+  const tell = useCallback((l: PlanItem[]) => { stops.current = l; }, []);
 
   return (
     <>
@@ -214,6 +222,8 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
         </>}
         <b ref={now} />
       </nav>
+
+      {note && <div className="tp-note">{note}</div>}
 
       <div className="tp-hero">
         <HeroPhoto dest={d} />
@@ -246,6 +256,8 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
           <div className="tp-acts">
             {book && <a className="btn hot" href={book.url} target="_blank" rel="noreferrer">Check tickets</a>}
             <button type="button" className="btn lt" aria-pressed={starred} onClick={onStar}>{starred ? '★ Starred' : '☆ Star'}</button>
+            {!demo && <ShareButton className="btn lt" title={`${d.name}, ${shortDates(t.window.depart, t.window.ret)}`} link={() => tripUrl(window.location.origin, t, spec, stops.current)}
+              tells={`It has these dates, your plan, your travel settings and your starting city (${home}).`} />}
           </div>
         </div>
         <div className="tp-more">
@@ -258,7 +270,7 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
         </div>
       </header>
 
-      <TripPlan trip={t} spec={spec} clock={clock} guide={guide} demo={demo} month={MONTHS[month - 1]}
+      <TripPlan shared={plan} tell={tell} trip={t} spec={spec} clock={clock} guide={guide} demo={demo} month={MONTHS[month - 1]}
         heading={`${nights ? `${aStay[0].toUpperCase()}${aStay.slice(1)}` : 'A day'} in ${d.name}`}
         goodFor={d.tags.length ? `${d.name} is good for ${and(d.tags.map(tagName))}.` : `Say what you like and get a plan for ${d.name}.`} />
 

@@ -10,6 +10,7 @@ import { hotelLinks } from '@/lib/links';
 import { duration, money } from '@/lib/money';
 import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
 import { EMPTY_IDS, K, useStored } from '@/lib/store';
+import type { Near } from '@/lib/nearby';
 import type { Destination, Mode, SearchResult, SearchSpec, StayStyle, Trip } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
 import { findSights, type Sight } from '@/lib/wiki';
@@ -18,13 +19,14 @@ import ChatDock from './ChatDock';
 import { LineBadge, MODE_LABEL, ModeChain, Sure, Star } from './icons';
 import HomeBasePicker from './HomeBasePicker';
 import Photo from './Photo';
+import DayTrips from './DayTrips';
 import Sights from './Sights';
 import TripPage from './TripPage';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STAYS: [StayStyle, string][] = [['hostel', 'Hostel bed'], ['budget', 'Budget room'], ['mid', 'Hotel']];
 
-export default function PlaceView({ dest }: { dest: Destination }) {
+export default function PlaceView({ dest, near }: { dest: Destination; near: Near[] }) {
   const [stored, setStored] = useStored<SearchSpec>(K.spec, DEFAULT_SPEC);
   const spec = useMemo(() => normalizeSpec(stored), [stored]);
   const cur = spec.currency;
@@ -132,6 +134,14 @@ export default function PlaceView({ dest }: { dest: Destination }) {
           <h2>Worth seeing in and around {dest.name}</h2>
           <Sights sights={sights.slice(0, 8)} />
           <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 0 }}>Photos and descriptions from Wikipedia and Wikimedia Commons. Click a photo to read more.</p>
+        </section>
+      )}
+
+      {near.length > 0 && (
+        <section>
+          <h2>Day trips from {dest.name}</h2>
+          <DayTrips trips={near} from={dest} />
+          {t && <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 0 }}>To put one in a plan, open <button type="button" className="linkish" onClick={() => setOpen(true)}>your trip to {dest.name}</button>.</p>}
         </section>
       )}
 

@@ -8,6 +8,8 @@ export interface PlanItem {
   lost?: boolean;
   /** what English Wikipedia calls it, to find a photo */
   wiki?: string;
+  /** a trip out of town that takes the whole day; it sits in that day's morning */
+  day?: boolean;
 }
 export interface MyPlan { at: string; items: PlanItem[] }
 export type Plans = Record<string, MyPlan>;
@@ -74,8 +76,24 @@ export function withSpots(items: PlanItem[], raw: unknown): PlanItem[] {
 export function keepSpots(next: PlanItem[], known: PlanItem[]): PlanItem[] {
   return next.map((s) => {
     const k = known.find((o) => o.lat != null && o.title.toLowerCase() === s.title.toLowerCase());
-    return k ? { when: s.when, title: s.title, text: s.text, lat: k.lat, lon: k.lon, ...(k.wiki ? { wiki: k.wiki } : {}) } : s;
+    return k ? { when: s.when, title: s.title, text: k.day ? k.text : s.text, lat: k.lat, lon: k.lon, ...(k.wiki ? { wiki: k.wiki } : {}), ...(k.day && s.when.endsWith('morning') ? { day: true } : {}) } : s;
   });
+}
+
+/** Days with both a morning and an afternoon to spend: the ones a day trip fits into. */
+export const fullDays = (slots: string[]): string[] =>
+  [...new Set(slots.map((s) => s.split(' ')[0]))].filter((d) => slots.includes(`${d} morning`) && slots.includes(`${d} afternoon`));
+
+/** Gives a day to a trip out of town. The evening stays as it was. */
+export function withDayTrip(items: PlanItem[], day: string, trip: Omit<PlanItem, 'when' | 'day'>, slots: string[]): PlanItem[] {
+  const rest = items.filter((s) => s.when !== `${day} morning` && s.when !== `${day} afternoon` && s.title.toLowerCase() !== trip.title.toLowerCase());
+  return [...rest, { ...trip, when: `${day} morning`, day: true }].sort((a, b) => slots.indexOf(a.when) - slots.indexOf(b.when));
+}
+
+/** A day trip fills its day: nothing else in that morning or afternoon. */
+export function clearDayTrips(items: PlanItem[]): PlanItem[] {
+  const out = new Set(items.filter((s) => s.day).map((s) => s.when.split(' ')[0]));
+  return items.filter((s) => s.day || !out.has(s.when.split(' ')[0]) || s.when.endsWith('evening'));
 }
 
 /** Saves one plan, dropping the oldest once there are many. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstLine, isPhoto, matchPage, pickSights, rescued, shortKind, shortName, starterPlan } from '@/lib/wiki';
+import { firstLine, isPhoto, matchPage, pickOutings, pickSights, rescued, shortKind, shortName, starterPlan } from '@/lib/wiki';
 
 const town = { name: 'Prague', lat: 50.0865, lon: 14.415 };
 let id = 0;
@@ -85,5 +85,19 @@ describe('a photo for a stop', () => {
     const s = { when: '', title: 'A', text: '', lost: true };
     expect(rescued(s, { src: '', page: '', lat: 1, lon: 2 })).toMatchObject({ lat: 1, lon: 2, lost: undefined });
     expect(rescued(s, { src: '', page: '', beside: 'B' })).toBe(s);
+  });
+});
+
+describe('pickOutings', () => {
+  it('keeps towns and sights out of town, with a photo', () => {
+    const l = pickOutings([
+      page('Karlštejn', 'Market town in Central Bohemia', 49.939, 14.188),
+      page('Smíchov', 'District of Prague', 49.99, 14.2),
+      page('Old Town, Prague', 'Medieval town', 50.087, 14.42),
+      page('Kladno', 'City in the Czech Republic', 50.147, 14.103, 'https://x/500px-coat_of_arms.svg.png'),
+      page('Battle of White Mountain', 'Battle near a village', 49.95, 14.2),
+      page('Vienna', 'Capital city', 48.2, 16.37),
+    ], town);
+    expect(l.map((s) => s.name)).toEqual(['Karlštejn']);
   });
 });

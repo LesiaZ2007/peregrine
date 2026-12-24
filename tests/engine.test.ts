@@ -4,7 +4,7 @@ import { estimateModes, type Leg } from '@/lib/estimate';
 import { haversine } from '@/lib/geo';
 import { travelPrice } from '@/lib/guess';
 import { applyGroundFare, planLive, runSearch } from '@/lib/search';
-import { applyPatch, decodeSpec, DEFAULT_SPEC, DEFAULT_WHEN, encodeSpec, PRESETS } from '@/lib/spec';
+import { applyPatch, DEFAULT_SPEC, DEFAULT_WHEN, PRESETS } from '@/lib/spec';
 import type { FlightFare, HomeBase, Mode, SearchSpec } from '@/lib/types';
 
 const TODAY = '2026-11-03'; // a Tuesday
@@ -226,10 +226,5 @@ describe('search', () => {
     const p = planLive(s, tripWindows(s.when, TODAY));
     expect(p.google.length).toBeLessThanOrEqual(6);
     expect(p.ryanair.length).toBeGreaterThan(p.google.length);
-  });
-
-  it('share links round-trip', () => {
-    const s = spec({ tagsAny: ['food'], travellers: 3 });
-    expect(decodeSpec(encodeSpec(s))).toEqual(s);
   });
 });
