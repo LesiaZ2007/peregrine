@@ -86,6 +86,8 @@ interface Item {
   pts: T.Vector3[]; at: number[]; len: number;
   pin: HTMLButtonElement; thin: SVGElement; tie: SVGElement; dot: SVGElement;
   tx: number; ty: number; sx: number; sy: number; ox: number; oy: number; px: number; py: number; seen: boolean;
+  /** has room for its photo */
+  big: boolean;
 }
 
 export interface GlobeHandle {
@@ -267,6 +269,11 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
   };
 
   /* ---- one place lit at a time ---- */
+  const touches = new Map<number, [number, number]>();
+  let pinch = 0;
+  let dragged = false;
+  let from: [number, number] = [0, 0];
+  let rest: ReturnType<typeof setTimeout> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const light = (key: string | null, move = true) => {
     const x = items.find((i) => i.t.key === key) ?? null;
@@ -282,11 +289,27 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
       timer = setTimeout(() => { if (!under && !touched) go(x ? around(x) : everything()); }, x ? 320 : 600);
     }
   };
-  /** the best few get a photo, the rest a dot, so sixty trips stay readable */
-  function sortPins() {
+  /** The best few get a photo, as long as it can sit by its real spot. The rest are dots until you zoom in. */
+  const choosePins = () => {
     const room = phone() ? 9 : 14;
+    const kept: Item[] = [];
+    let changed = false;
+    for (const x of [...items].sort((a, b) => a.order - b.order)) {
+      let big = !x.t.dim && kept.length < room && front(x.p) && x.tx > -40 && x.tx < W + 40 && x.ty > -40 && x.ty < H + 40;
+      // a pin that's already out needs less room to stay, so nothing blinks at the edge
+      const ease = x.big ? 0.82 : 1;
+      if (big) {
+        big = !kept.some((o) => Math.abs(o.tx - x.tx) < (phone() ? 30 : ((o.w + x.w) / 2) * 0.88) * ease && Math.abs(o.ty - x.ty) < (phone() ? 30 : 72) * ease)
+          && !homes.some((h) => { const [a, b] = scr(h.p); return Math.hypot(a - x.tx, b - x.ty) < (phone() ? 16 : 52) * ease; });
+      }
+      if (big) kept.push(x);
+      if (big !== x.big) { x.big = big; changed = true; }
+    }
+    if (changed) sortPins();
+  };
+  function sortPins() {
     for (const x of items) {
-      const photo = x === hot || (!x.t.dim && x.order < room);
+      const photo = x === hot || x.big;
       x.pin.classList.toggle('mini', !photo);
       const im = x.pin.querySelector('img');
       if (photo && im && !im.src && x.t.photo) im.src = x.t.photo;
@@ -336,7 +359,8 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
   };
   const setTrips = (trips: GlobeTrip[], hs: GlobeHome[]) => {
     const old = new Map(items.map((x) => [x.t.key, x]));
-    const before = items.map((x) => x.t.key).sort().join() + homes.map((h) => h.h.label).join();
+    const homeWas = homes.map((h) => h.h.label).join();
+    const were = new Set(items.map((x) => x.t.name));
     items = trips.map((t, order) => {
       let x = old.get(t.key);
       old.delete(t.key);
@@ -349,6 +373,7 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
         if (t.photo) {
           const im = document.createElement('img');
           im.alt = '';
+          im.draggable = false; // or the browser drags the photo and not the map
           im.referrerPolicy = 'no-referrer';
           i.append(im);
         }
@@ -363,10 +388,16 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
         dot.setAttribute('r', '3.5');
         const made: Item = {
           t, p: ll(t.lat, t.lon), w: 0, order, pts: [], at: [], len: 0, pin, thin, tie: el('line'), dot,
-          tx: 0, ty: 0, sx: 0, sy: 0, ox: 0, oy: 0, px: 0, py: 0, seen: false,
+          tx: 0, ty: 0, sx: 0, sy: 0, ox: 0, oy: 0, px: 0, py: 0, seen: false, big: false,
         };
-        pin.onclick = () => on.pick(made.t.key);
-        pin.onpointerenter = (e) => { if (e.pointerType === 'mouse') on.hot(made.t.key); };
+        pin.onclick = () => { if (!dragged) on.pick(made.t.key); };
+        // light it once the pointer rests there, not on the way past
+        pin.onpointerenter = (e) => {
+          if (e.pointerType !== 'mouse' || touches.size) return;
+          clearTimeout(rest);
+          rest = setTimeout(() => { if (!touches.size) on.hot(made.t.key); }, 130);
+        };
+        pin.onpointerleave = () => clearTimeout(rest);
         x = made;
         shapeItem(x);
       } else if (x.t.route !== t.route) {
@@ -395,7 +426,10 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
       return { h, p: ll(h.lat, h.lon), el: e, dot };
     });
     sortPins();
-    if (before !== items.map((x) => x.t.key).sort().join() + homes.map((h) => h.h.label).join() && !under) { touched = false; go(everything()); }
+    // once you've moved the map it stays put, unless this is a different search altogether
+    const same = items.filter((x) => were.has(x.t.name)).length;
+    const fresh = homeWas !== homes.map((h) => h.h.label).join() || same < Math.min(were.size, items.length) / 2;
+    if (!under && (fresh || (!touched && (same !== items.length || were.size !== items.length)))) { touched = false; go(everything()); }
   };
 
   const point = (x: Item, f: number) => {
@@ -430,7 +464,9 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
     const c = ((calm ? 1500 : n) % 11000) / 11000;
     const back = c >= 0.5;
     const q = (c % 0.5) * 2;
-    const s0 = (view.d - 1) * (phone() ? 0.0135 : 0.0098) * (mode === 'train' ? 0.72 : 1.05);
+    // on a short hop it shrinks, so it doesn't hide the places at both ends
+    const full = (view.d - 1) * (phone() ? 0.0135 : 0.0098) * (mode === 'train' ? 0.72 : 1.05);
+    const s0 = clamp(len / 14, full * 0.55, full);
     const gap = (2.72 * s0) / len;
     const half = clamp((1.7 * s0) / len, 0, 0.2);
     const tail = gap * (group.children.length - 1);
@@ -469,12 +505,14 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
   let last = performance.now();
   let darkTo = DARK[startLook];
   let raf = 0;
+  let chose = 0;
   const frame = (n: number) => {
     raf = requestAnimationFrame(frame);
     const dt = Math.min(0.05, (n - last) / 1000);
     last = n;
     if (under && Math.abs(view.d - want.d) < 0.004) return; // hidden behind the trip page
-    const f = calm ? 1 : 1 - Math.exp(-dt * (under ? 4.2 : 2.9));
+    // your own hand moves it right away; flights between views are slow
+    const f = calm ? 1 : 1 - Math.exp(-dt * (under ? 4.2 : touches.size ? 40 : touched ? 11 : 2.9));
     view.lat += (want.lat - view.lat) * f;
     view.d += (want.d - view.d) * f;
     view.tilt += (want.tilt - view.tilt) * f;
@@ -503,14 +541,16 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
       [x.tx, x.ty] = scr(x.p);
       x.sx = x.tx;
       x.sy = x.ty;
-      if (x.pin.classList.contains('mini') || !front(x.p)) continue;
+      if ((!x.big && x !== hot) || !front(x.p)) continue;
       if (hub) {
         const l = Math.hypot(x.tx - hub.x, x.ty - hub.y) || 1, o = ph ? 14 : 26;
         x.sx += ((x.tx - hub.x) / l) * o;
         x.sy += ((x.ty - hub.y) / l) * o;
       }
-      q.push(x);
+      // a dot that's only lit for now stays on its spot and pushes nobody
+      if (x.big) q.push(x);
     }
+    if (n - chose > 150) { chose = n; choosePins(); }
     for (let z = 0; z < 60; z++) {
       let moved = false;
       for (let i = 0; i < q.length; i++) {
@@ -584,35 +624,70 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
   };
 
   /* ---- hands on ---- */
-  const touches = new Map<number, [number, number]>();
-  let pinch = 0;
-  const zoom = (f: number) => {
+  const per = () => ((want.d - 1) * 35) / H;
+  const slide = (dx: number, dy: number) => {
+    want.lon = wrap(want.lon - dx / Math.max(0.3, Math.cos(want.lat * RAD)));
+    want.lat = clamp(want.lat + dy, -75, 80);
+  };
+  /** zoom about a point on screen, so what's under the pointer stays there */
+  const zoom = (f: number, x = W / 2, y = H / 2) => {
     touched = true;
+    clearTimeout(timer);
+    const was = per();
     want.d = clamp(1 + (want.d - 1) * f, floor(want.lat, want.lon), 4.2);
     want.tilt = tiltFor(want.d);
+    const by = clamp(was - per(), -0.05, 0.05);
+    slide((W / 2 - x) * by, (H / 2 - y) * by);
   };
-  cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); };
-  cv.onpointermove = (e) => {
+  // on the whole map, pins included, so a drag or a scroll can start anywhere
+  box.onpointerdown = (e) => {
+    if (e.button) return;
+    clearTimeout(rest);
+    if (!touches.size) { dragged = false; from = [e.clientX, e.clientY]; }
+    touches.set(e.pointerId, [e.clientX, e.clientY]);
+  };
+  box.onpointermove = (e) => {
     const p = touches.get(e.pointerId);
     if (!p) return;
+    if (!dragged) {
+      // a small wobble is still a click
+      if (touches.size < 2 && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 5) return;
+      dragged = true;
+      clearTimeout(timer);
+      box.classList.add('held');
+      touches.set(e.pointerId, [e.clientX, e.clientY]);
+      for (const id of touches.keys()) box.setPointerCapture(id);
+      return;
+    }
     const dx = e.clientX - p[0], dy = e.clientY - p[1];
     touches.set(e.pointerId, [e.clientX, e.clientY]);
     touched = true;
     if (touches.size === 2) {
       const [a, b] = [...touches.values()];
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-      if (pinch) zoom(pinch / d);
+      const r = box.getBoundingClientRect();
+      if (pinch) zoom(pinch / d, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
       pinch = d;
       return;
     }
-    const per = ((want.d - 1) * 35) / H;
-    want.lon = wrap(want.lon - (dx * per) / Math.max(0.3, Math.cos(want.lat * RAD)));
-    want.lat = clamp(want.lat + dy * per, -75, 80);
+    slide(dx * per(), dy * per());
   };
-  cv.onpointerup = cv.onpointercancel = (e) => { touches.delete(e.pointerId); pinch = 0; };
-  const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0011)); };
-  cv.addEventListener('wheel', wheel, { passive: false });
-  const ro = new ResizeObserver(() => { fit(); sortPins(); if (!under && !touched) go(hot ? around(hot) : everything()); });
+  box.onpointerup = box.onpointercancel = box.onlostpointercapture = (e) => {
+    // a touch that began on a pin is handed to the map: that isn't the end of it
+    if (e.type === 'lostpointercapture' && e.target !== box) return;
+    touches.delete(e.pointerId);
+    pinch = 0;
+    if (!touches.size) box.classList.remove('held');
+  };
+  const wheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const r = box.getBoundingClientRect();
+    // mice send big steps and trackpads many small ones; a trackpad pinch comes with ctrlKey and tiny ones
+    const step = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : 1) * (e.ctrlKey ? 6 : 1), -90, 90);
+    zoom(Math.exp(step * 0.0009), e.clientX - r.left, e.clientY - r.top);
+  };
+  box.addEventListener('wheel', wheel, { passive: false });
+  const ro = new ResizeObserver(() => { fit(); sortPins(); if (!under && !touched) go(hot && phone() ? around(hot) : everything()); });
   ro.observe(box);
   fit();
   go(everything());
@@ -647,7 +722,7 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
     setTrips,
     light,
     look(l) { darkTo = DARK[l]; if (l !== 'light') loadNight(); },
-    zoom,
+    zoom: (f) => zoom(f),
     whole() { touched = false; go(everything()); },
     dive(key) {
       const x = items.find((i) => i.t.key === key);
@@ -674,6 +749,9 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
       gone = true;
       cancelAnimationFrame(raf);
       clearTimeout(timer);
+      clearTimeout(rest);
+      box.onpointerdown = box.onpointermove = box.onpointerup = box.onpointercancel = box.onlostpointercapture = null;
+      box.removeEventListener('wheel', wheel);
       ro.disconnect();
       for (const s of [sc, sv]) s.traverse((o) => { const m = o as T.Mesh; m.geometry?.dispose(); });
       for (const k of Object.keys(FILES) as Tex[]) u[k].value.dispose();

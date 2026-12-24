@@ -118,6 +118,17 @@ input[type='range'] { width: 100%; height: 32px; margin: 0; accent-color: var(--
 .empty { padding: 36px 24px; border-radius: 10px; background: var(--tint); }
 .empty h3 { margin: 0 0 8px; font-size: 1.35rem; }
 .empty p { margin: 0; }
+.ideas h2 { margin: 0 0 14px; font-size: 21px; }
+.empty .ideas { margin-top: 24px; }
+.ideas > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 18px 14px; }
+.ideas > div > * { max-width: 260px; }
+.ideas a, .ideas button { display: block; padding: 0; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; }
+.ideas img, .ideas > div > span, .ideas .photo { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); background: var(--line); }
+.ideas b { display: block; margin-top: 8px; font-size: 16.5px; line-height: 1.3; }
+.ideas small { color: var(--soft); font-size: 14.5px; }
+.place-from { display: grid; gap: 14px; }
+.place-from h3 { margin: 0; }
+.place-from .bases { max-width: 460px; }
 .notes { display: grid; gap: 6px; color: var(--soft); }
 .notes p { margin: 0; }
 .loading-bar { position: relative; height: 4px; overflow: hidden; background: var(--tint); }

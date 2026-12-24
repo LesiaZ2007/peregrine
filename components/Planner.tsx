@@ -10,10 +10,12 @@ import { EMPTY_IDS, EMPTY_PRESETS, K, useStored, type SavedPreset } from '@/lib/
 import { DEMO_SPEC } from '@/lib/demo';
 import { useTripActions } from '@/lib/useTripActions';
 import { MODES, type SearchResult, type SearchSpec, type SortKey, type Trip } from '@/lib/types';
+import type { Idea } from '@/lib/ideas';
 import { useRoutes } from '@/lib/useRoutes';
 import ChatDock from './ChatDock';
 import Globe, { type GlobeRef } from './globe/Globe';
 import HomeBasePicker from './HomeBasePicker';
+import Ideas from './Ideas';
 import { MODE_WORD } from './icons';
 import { SORT, tagName, type CatalogEntry, type CountryEntry, type SecId } from './PlanForm';
 import Settings from './Settings';
@@ -25,7 +27,7 @@ type Res = SearchResult & { quota: { left: number; total: number } | null };
 const NARROW = '(max-width: 900px)';
 const NONE: Trip[] = [];
 
-export default function Planner({ catalog, countries, hasLive, demo = false }: { catalog: CatalogEntry[]; countries: CountryEntry[]; hasLive: boolean; demo?: boolean }) {
+export default function Planner({ catalog, countries, hasLive, ideas, demo = false }: { ideas?: Idea[][]; catalog: CatalogEntry[]; countries: CountryEntry[]; hasLive: boolean; demo?: boolean }) {
   const [stored, setStored] = useStored<SearchSpec>(K.spec, demo ? DEMO_SPEC : DEFAULT_SPEC, demo);
   const [visited, setVisited] = useStored<string[]>(K.visited, EMPTY_IDS, demo);
   const [wishlist, setWishlist] = useStored<string[]>(K.wishlist, EMPTY_IDS, demo);
@@ -230,6 +232,8 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
         </div>
         <div className="home-list" aria-busy={loading}>
           {loading && <><div className="loading-bar" /><p className="home-say" role="status">Checking trains, coaches, flights and ferries…</p></>}
+          {loading && !trips.length && Array.from({ length: 4 }, (_, i) => <div className="r r-wait" key={i} aria-hidden="true"><div className="r-im" /><div className="r-tx"><u /><u /><u /><u /></div></div>)}
+          {!spec.origins.length && !loading && ideas && <Ideas months={ideas} />}
           {!loading && stale && <p className="home-say stale">Settings changed. <button type="button" onClick={() => search(spec)}>Search again</button></p>}
           {error && <p className="home-say" role="alert">Something went wrong: {error} <button type="button" onClick={() => search(spec)}>Try again</button></p>}
           {res && !loading && !trips.length && (

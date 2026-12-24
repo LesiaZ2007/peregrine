@@ -12,17 +12,20 @@ import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
 import { EMPTY_IDS, K, useStored } from '@/lib/store';
 import type { Destination, Mode, SearchResult, SearchSpec, StayStyle, Trip } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
+import { findSights, type Sight } from '@/lib/wiki';
 import { GuessRange } from './Guess';
 import ChatDock from './ChatDock';
 import { LineBadge, MODE_LABEL, ModeChain, Sure, Star } from './icons';
+import HomeBasePicker from './HomeBasePicker';
 import Photo from './Photo';
+import Sights from './Sights';
 import TripPage from './TripPage';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STAYS: [StayStyle, string][] = [['hostel', 'Hostel bed'], ['budget', 'Budget room'], ['mid', 'Hotel']];
 
 export default function PlaceView({ dest }: { dest: Destination }) {
-  const [stored] = useStored<SearchSpec>(K.spec, DEFAULT_SPEC);
+  const [stored, setStored] = useStored<SearchSpec>(K.spec, DEFAULT_SPEC);
   const spec = useMemo(() => normalizeSpec(stored), [stored]);
   const cur = spec.currency;
   const m = (v: number) => money(v, cur);
@@ -32,6 +35,12 @@ export default function PlaceView({ dest }: { dest: Destination }) {
   const [state, setState] = useState<{ loading: boolean; trip: Trip | null; error?: string }>({ loading: true, trip: null });
   const [open, setOpen] = useState(false);
   const home = spec.origins[0];
+  const [sights, setSights] = useState<Sight[]>([]);
+  useEffect(() => {
+    let live = true;
+    findSights(dest).then((l) => live && setSights(l)).catch(() => {});
+    return () => { live = false; };
+  }, [dest]);
 
   // one search, limits off, so every way there shows up; ways outside your settings are marked
   useEffect(() => {
@@ -111,11 +120,20 @@ export default function PlaceView({ dest }: { dest: Destination }) {
       </div>
 
       {!spec.origins.length && (
-        <div className="empty"><h3>Set your home base first</h3><p>Add where you’re based in the <Link href="/">planner</Link> (under From), then come back.</p></div>
+        <div className="empty place-from"><h3>Where would you leave from?</h3><p>Add your city to see every way to {dest.name} and what it costs.</p>
+          <HomeBasePicker value={spec.origins} onChange={(origins) => setStored({ ...spec, origins })} /></div>
       )}
       {spec.origins.length > 0 && state.loading && <div className="loading-bar" aria-label="Looking up ways there" />}
       {state.error && <div className="notes"><p>{state.error}</p></div>}
       {spec.origins.length > 0 && !state.loading && !t && <div className="empty"><h3>No way there turned up</h3><p>None of the modes you use reach {dest.name} from {home?.label} on your dates.</p></div>}
+
+      {sights.length > 1 && (
+        <section>
+          <h2>Worth seeing in and around {dest.name}</h2>
+          <Sights sights={sights.slice(0, 8)} />
+          <p className="muted" style={{ fontSize: '0.9rem', marginBottom: 0 }}>Photos and descriptions from Wikipedia and Wikimedia Commons. Click a photo to read more.</p>
+        </section>
+      )}
 
       {t && (
         <>
