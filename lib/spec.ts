@@ -117,22 +117,6 @@ export function normalizeSpec(raw: unknown): SearchSpec {
   };
 }
 
-// share links: the spec as base64url JSON in ?s=
-export function encodeSpec(spec: SearchSpec): string {
-  const json = JSON.stringify(spec);
-  const b64 = typeof btoa === 'function' ? btoa(unescape(encodeURIComponent(json))) : Buffer.from(json).toString('base64');
-  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-export function decodeSpec(s: string): SearchSpec | null {
-  try {
-    const b64 = s.replace(/-/g, '+').replace(/_/g, '/');
-    const json = typeof atob === 'function' ? decodeURIComponent(escape(atob(b64))) : Buffer.from(b64, 'base64').toString();
-    return normalizeSpec(JSON.parse(json));
-  } catch {
-    return null;
-  }
-}
-
 /** How many settings differ from the defaults. Home bases and currency don't count: everyone sets those. */
 export function changedCount(spec: SearchSpec): number {
   const skip = new Set(['origins', 'currency', 'visited', 'beenCountries', 'wishlist', 'limit', 'when', 'weights']);

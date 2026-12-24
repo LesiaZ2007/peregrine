@@ -101,6 +101,28 @@
 .pl-more figcaption { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; margin-top: 10px; font-size: 15.5px; line-height: 1.35; }
 .pl-more b { display: block; font-size: 17px; }
 .pl-err { margin: 0; font-weight: 600; color: var(--warn); }
+.pl-acts[data-day='true'] button:nth-child(n + 2) { background: var(--field); color: var(--ink); box-shadow: inset 0 0 0 2px var(--line); }
+.pl-theirs { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.pl-theirs p { flex: 1 0 100%; margin: 0 0 6px; }
+.tp-note { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; padding: 12px var(--side); background: var(--tint); font-weight: 600; }
+.tp-note button, .tp-note a { min-height: 40px; padding: 0; border: 0; background: none; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.tp-note a { display: inline-flex; align-items: center; }
+
+/* day trips */
+.dt { row-gap: 34px; }
+.dt figure { display: flex; flex-direction: column; }
+.dt-more-of { display: block; text-decoration: none; }
+.dt-more-of b { margin-top: 10px; }
+a.dt-more-of:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.dt figcaption { margin-top: 0; }
+.dt small { display: block; margin: 1px 0 5px; color: var(--soft); font-size: 14.5px; }
+.dt-none { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: 16px; border-radius: var(--radius); background: var(--land); font: 700 22px var(--fh); text-align: center; }
+.dt-do { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; margin-top: auto; padding-top: 12px; }
+.dt-do a { display: inline-flex; align-items: center; min-height: 40px; font-size: 15px; font-weight: 600; }
+.dt-day { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
+.dt-day span { margin-right: 4px; font-weight: 600; }
+.dt-more { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin-top: 26px; }
+.dt-more .tp-sm { margin: 0; }
 
 .tp-world { position: relative; justify-self: center; width: min(100%, 620px); aspect-ratio: 1; padding: 8%; }
 .tp-disc { width: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--land); }

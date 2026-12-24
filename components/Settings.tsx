@@ -4,6 +4,8 @@ import { applyPatch, changedCount, DEFAULT_SPEC, normalizeSpec, PRESETS } from '
 import type { SavedPreset } from '@/lib/store';
 import type { SearchSpec } from '@/lib/types';
 import { useDialogFocus } from '@/lib/useDialogFocus';
+import { searchUrl } from '@/lib/share';
+import ShareButton from './ShareButton';
 import PlanForm, { type CatalogEntry, type CountryEntry, type SecId } from './PlanForm';
 
 interface Props {
@@ -21,11 +23,10 @@ interface Props {
   done: string;
   onDone: () => void;
   close: () => void;
-  shareUrl: () => string;
 }
 
 /** Every setting in one drawer: searchable, with the ones you've changed a tap away. */
-export default function Settings({ spec, set, setAll, catalog, countries, quota, hasLive, start, presets, savePreset, done, onDone, close, shareUrl }: Props) {
+export default function Settings({ spec, set, setAll, catalog, countries, quota, hasLive, start, presets, savePreset, done, onDone, close }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [find, setFind] = useState('');
   const [only, setOnly] = useState(false);
@@ -34,11 +35,6 @@ export default function Settings({ spec, set, setAll, catalog, countries, quota,
   useDialogFocus(ref, { trap: true });
   const n = changedCount(spec);
   const say = (s: string) => { setSaid(s); setTimeout(() => setSaid(''), 2200); };
-  const share = () => {
-    const url = shareUrl();
-    if (!navigator.clipboard) return say(url);
-    navigator.clipboard.writeText(url).then(() => say('Link copied'), () => say(url));
-  };
 
   return (
     <>
@@ -73,7 +69,7 @@ export default function Settings({ spec, set, setAll, catalog, countries, quota,
           <button type="button" className="btn hot" disabled={!spec.origins.length} onClick={onDone}>{done}</button>
           <div className="set-more">
             <button type="button" onClick={() => setName(name === null ? 'My weekends' : null)}>Save setup</button>
-            <button type="button" onClick={share}>Share</button>
+            <ShareButton title="A trip search on Peregrine" link={() => searchUrl(window.location.origin, spec)} tells="It has your search settings and starting city." />
             {n > 0 && <button type="button" onClick={() => setAll({ ...DEFAULT_SPEC, origins: spec.origins, currency: spec.currency })}>Reset</button>}
             <span role="status">{said}</span>
           </div>

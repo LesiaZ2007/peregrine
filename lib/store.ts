@@ -107,6 +107,8 @@ export const K = {
   compare: 'pg:compare',
   plan: 'pg:plan',
   presets: 'pg:presets',
+  /** your own settings, put aside while you look at a search someone shared */
+  own: 'pg:own',
   visited: 'pg:visited',
   wishlist: 'pg:wishlist',
   countries: 'pg:countries',

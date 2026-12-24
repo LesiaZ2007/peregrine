@@ -98,6 +98,47 @@ export function pickSights(pages: Page[], town: Town): Sight[] {
   return out;
 }
 
+async function firstLines(pages: string[]): Promise<Map<string, string>> {
+  const say = new Map<string, string>();
+  if (!pages.length) return say;
+  try {
+    const r = await ask({ prop: 'extracts', titles: pages.map((s) => decodeURIComponent(s.split('/wiki/')[1]).replace(/_/g, ' ')).join('|'), exintro: '1', explaintext: '1', exsentences: '1', exlimit: '20' });
+    for (const p of r.query?.pages ?? []) { const t = p.extract && firstLine(p.extract); if (t) say.set(pageUrl(p.title), t); }
+  } catch { /* the short descriptions will do */ }
+  return say;
+}
+
+const OUT_KM = 45;
+const OUT_FROM_KM = 8;
+const TOWN = /\b(town|city|village|comune|commune|municipality|hamlet|resort|island|national park|nature reserve|castle|palace|abbey|monastery|archaeological site|waterfall|lake|gorge|canyon|caves?)\b/i;
+const NOT_OUT = /\b(former|district of|neighbou?rhood|suburb|borough|quarter|airport|station|university|battle|province|county|region|voivodeship|canton|constituency|club|stadium|company|power|school|prison|camp|in the city of)\b/i;
+
+/** Towns and sights outside a town, best known first, for a day out. */
+export function pickOutings(pages: Page[], town: Town): Sight[] {
+  return [...pages].sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap((p) => {
+    const at = p.coordinates?.[0];
+    const d = p.description ?? '';
+    if (!at || !p.thumbnail || !isPhoto(p.thumbnail.source) || !TOWN.test(d) || NOT_OUT.test(d) || SKIP_TITLE.test(p.title)) return [];
+    const km = haversine(town.lat, town.lon, at.lat, at.lon);
+    if (km < OUT_FROM_KM || km > OUT_KM) return [];
+    return [{ name: p.title.replace(/\s*\([^)]*\)$/, '').split(',')[0], text: shortKind(d, town.name), src: p.thumbnail.source, page: pageUrl(p.title), lat: at.lat, lon: at.lon, open: false }];
+  });
+}
+const outingsOf = new Map<string, Promise<Sight[]>>();
+export function findOutings(town: Town): Promise<Sight[]> {
+  const key = `${town.lat.toFixed(3)},${town.lon.toFixed(3)}`;
+  const had = outingsOf.get(key);
+  if (had) return had;
+  const got = ask({ generator: 'search', gsrsearch: `nearcoord:${OUT_KM}km,${town.lat},${town.lon}`, gsrlimit: '50', gsrsort: 'incoming_links_desc' }).then(async (r) => {
+    const l = pickOutings(r.query?.pages ?? [], town).slice(0, 8);
+    const say = await firstLines(l.map((s) => s.page));
+    return l.map((s) => ({ ...s, text: say.get(s.page) ?? s.text }));
+  });
+  got.catch(() => outingsOf.delete(key));
+  outingsOf.set(key, got);
+  return got;
+}
+
 const sightsOf = new Map<string, Promise<Sight[]>>();
 /** A town's best-known sights, each with a photo. Empty when there's nothing to go on. */
 export function findSights(town: Town): Promise<Sight[]> {
@@ -113,11 +154,7 @@ export function findSights(town: Town): Promise<Sight[]> {
     const have = new Set(l.map((s) => s.page));
     return [...l, ...(await near(20)).filter((s) => !have.has(s.page))];
   }).then(async (l) => {
-    const say = new Map<string, string>();
-    try {
-      const r = await ask({ prop: 'extracts', titles: l.slice(0, 20).map((s) => decodeURIComponent(s.page.split('/wiki/')[1]).replace(/_/g, ' ')).join('|'), exintro: '1', explaintext: '1', exsentences: '1', exlimit: '20' });
-      for (const p of r.query?.pages ?? []) { const t = p.extract && firstLine(p.extract); if (t) say.set(pageUrl(p.title), t); }
-    } catch { /* the short descriptions will do */ }
+    const say = await firstLines(l.slice(0, 20).map((s) => s.page));
     return l.map((s) => {
       const km = Math.round(haversine(town.lat, town.lon, s.lat, s.lon));
       return { ...s, text: `${say.get(s.page) ?? s.text}${km > IN_TOWN_KM ? ` ${km} km away.` : ''}` };

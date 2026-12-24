@@ -15,6 +15,10 @@
 .home-list { overflow-y: auto; border-top: 1px solid var(--line); padding-bottom: 84px; }
 .home-say { margin: 0; padding: 20px 28px; border-bottom: 1px solid var(--line); }
 .home-say.stale { background: var(--tint); font-weight: 600; }
+.home-say.sent { background: var(--tint); }
+.home-bar label { margin-left: auto; min-width: 0; }
+.home-bar button { flex: none; }
+.home-bar .input { min-width: 0; }
 .home-say button { padding: 0; border: 0; background: none; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .home-list .ideas { padding: 22px 28px; }
 .r-wait .r-im { background: var(--tint); }
@@ -151,6 +155,9 @@
   .home-hd h1 { font-size: 30px; }
   .ask { font-size: 16.5px; line-height: 1.9; margin: 8px 0 14px; }
   .home-bar label span { display: none; }
+  .home-bar { gap: 8px; }
+  .home-bar .btn { padding-inline: 14px; }
+  .home-bar .input { padding-inline: 10px 4px; }
   .home-map { order: 1; position: sticky; top: 0; z-index: 3; flex: none; height: 42svh; }
   .home-list { order: 2; overflow: visible; border: 0; }
   .home-say, .home-near, .home-notes, .home-list .ideas { padding-inline: 16px; }

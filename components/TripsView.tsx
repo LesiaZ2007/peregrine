@@ -8,14 +8,16 @@ import { shortDay, tripWindows, localToday } from '@/lib/dates';
 import { exportBackup, exportPlanCsv, exportPlanIcs, exportStarsCsv, importBackup } from '@/lib/exporter';
 import { guessRange, travelPrice } from '@/lib/guess';
 import { duration, guessAmount, guessText, money } from '@/lib/money';
-import { DEFAULT_SPEC, encodeSpec, normalizeSpec } from '@/lib/spec';
-import { EMPTY_IDS, EMPTY_PLAN, EMPTY_PRESETS, K, useStored, type PlanSlot, type SavedPreset } from '@/lib/store';
+import { searchUrl } from '@/lib/share';
+import { DEFAULT_SPEC, normalizeSpec } from '@/lib/spec';
+import { EMPTY_IDS, EMPTY_PLAN, EMPTY_PRESETS, K, useStored, write, type PlanSlot, type SavedPreset } from '@/lib/store';
 import type { SearchResult, SearchSpec, Trip, TripWindow } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
 import ChatDock from './ChatDock';
 import { LineBadge, ModeChain, Star } from './icons';
 import { GuessAmount } from './Guess';
 import Photo from './Photo';
+import ShareButton from './ShareButton';
 import TripPage from './TripPage';
 
 type Cands = { state: 'loading' | 'done' | 'error'; trips: Trip[]; msg?: string };
@@ -274,7 +276,8 @@ export default function TripsView({ ideas, names, ccOf, countries }: { ideas: Id
                 <div className="muted" style={{ fontSize: '0.9rem' }}>from {p.spec.origins.map((o) => o.label).join(', ') || 'anywhere'} · {p.spec.when.kind}</div>
               </div>
               <div className="row">
-                <Link className="btn small" href={`/?s=${encodeSpec(p.spec)}`}>Open</Link>
+                <Link className="btn small" href="/" onClick={() => { write(K.spec, normalizeSpec(p.spec)); write(K.own, null); }}>Open</Link>
+                <ShareButton className="btn small" title={`${p.name} on Peregrine`} link={() => searchUrl(window.location.origin, normalizeSpec(p.spec))} tells="It has these settings and the starting city." />
                 <button className="btn small ghost" onClick={() => setPresets(presets.filter((x) => x.id !== p.id))}>Remove</button>
               </div>
             </div>
