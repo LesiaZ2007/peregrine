@@ -1,5 +1,6 @@
 // Finds a named place near a town, on OpenStreetMap data through Transitous. Attribution: https://transitous.org/sources/
 import 'server-only';
+import { TRANSITOUS_AGENT } from './agent';
 import { haversine } from '../geo';
 import { sameName } from '../plan';
 
@@ -21,7 +22,7 @@ interface Hit { type: string; name: string; category?: string; lat: number; lon:
 async function ask(text: string, near: Spot): Promise<Hit[]> {
   const q = new URLSearchParams({ text, language: 'en', place: `${near.lat},${near.lon}`, placeBias: '5' });
   const res = await fetch(`${URL_}?${q}`, {
-    headers: { 'User-Agent': 'Peregrine trip planner (open source)' }, cache: 'no-store', signal: AbortSignal.timeout(6000),
+    headers: { 'User-Agent': TRANSITOUS_AGENT }, cache: 'no-store', signal: AbortSignal.timeout(6000),
   });
   if (!res.ok) throw new Error(`Transitous ${res.status}`);
   return (await res.json()) as Hit[];
