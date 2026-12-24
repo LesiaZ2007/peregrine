@@ -62,39 +62,9 @@ export function tripRoute(t: Trip, shape?: ShapeLeg[] | null): TripRoute {
   return { pts, lift: pts.map(() => 0), main: [0, 32], real: false };
 }
 
-export function routeKm(r: TripRoute): number {
-  let km = 0;
-  for (let i = 1; i < r.pts.length; i++) km += haversine(r.pts[i - 1][1], r.pts[i - 1][0], r.pts[i][1], r.pts[i][0]);
-  return km;
-}
-
 /** What to ask /api/shapes for, or null for flights. */
 export function shapeUrl(t: Trip): string | null {
   if (t.best.mode === 'flight') return null;
   const p = (lat: number, lon: number) => `${lat.toFixed(3)},${lon.toFixed(3)}`;
   return `/api/shapes?mode=${t.best.mode}&from=${p(t.originLat, t.originLon)}&to=${p(t.dest.lat, t.dest.lon)}`;
-}
-
-/** The route laid flat with home on the left, scaled so home to destination is 1000 wide. For the trip page. */
-export function flatRoute(r: TripRoute): [number, number][] {
-  const lat0 = (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2;
-  const k = Math.cos((lat0 * Math.PI) / 180);
-  // unwrap longitudes so a route over the Pacific stays in one piece
-  let last = r.pts[0][0];
-  const flat = r.pts.map(([lon, lat], i): [number, number] => {
-    let x = lon;
-    while (x - last > 180) x -= 360;
-    while (last - x > 180) x += 360;
-    last = x;
-    return [x * k, -lat - (r.lift[i] * 180) / Math.PI];
-  });
-  const [a, b] = [flat[0], flat[flat.length - 1]];
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-  const turn = -Math.atan2(b[1] - a[1], b[0] - a[0]);
-  const [c, s] = [Math.cos(turn), Math.sin(turn)];
-  return flat.map(([x, y]) => {
-    const u = x - a[0];
-    const v = y - a[1];
-    return [((u * c - v * s) / len) * 1000, ((u * s + v * c) / len) * 1000];
-  });
 }

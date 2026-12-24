@@ -9,35 +9,15 @@ import { bearingName, haversine } from '@/lib/geo';
 import { guessRange, travelPrice } from '@/lib/guess';
 import { hotelLinks } from '@/lib/links';
 import { approx, duration, guessAmount, guessText, money } from '@/lib/money';
-import { flatRoute, routeKm, tripRoute } from '@/lib/route';
 import type { Currency, SearchSpec, Trip } from '@/lib/types';
 import { useDialogFocus } from '@/lib/useDialogFocus';
-import { useRoutes } from '@/lib/useRoutes';
 import { clockText, dayName, hourAt, planTimes, shortDates, tripClock } from '@/lib/weekend';
-import CityMap from './CityMap';
-import { GuessRange } from './Guess';
 import HeroPhoto from './HeroPhoto';
-import { LineBadge, MODE_WORD, ModeChain, Sure } from './icons';
+import { MODE_WORD, ModeIcon } from './icons';
 import Photo from './Photo';
 import { tagName } from './PlanForm';
-
-interface Offer { price: number; airline: string; stops: number; durationMin: number; departTime: string; arriveTime: string; from: string; to: string }
-interface BusRide { dep: string; arr: string; priceEur: number; transfers: number; durationMin: number }
-interface BusResult { fare: { priceUsd: number; note?: string; link: string } | null; out: BusRide[]; back: BusRide[] }
-interface Journey { start: string; end: string; durationMin: number; transfers: number; legs: { mode: string; from: string; to: string; start: string; end: string; line?: string; agency?: string }[] }
-type Load<T> = { state: 'idle' | 'loading' | 'done' | 'error'; data?: T; msg?: string };
-
-const time = (iso: string) => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso.slice(11, 16) : d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-};
-
-async function getJson<T>(url: string, fallback: string): Promise<T> {
-  const r = await fetch(url);
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error === 'no_key' ? 'Google fares need a free SerpApi key on the server.' : j.message ?? fallback);
-  return j as T;
-}
+import TripPlan from './TripPlan';
+import WaysThere from './WaysThere';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -81,8 +61,8 @@ interface Props {
   /** the other results, for similar places and the arrows */
   others?: Trip[];
   onSwap?: (t: Trip) => void;
-  /** asks the assistant */
-  onAsk?: (question: string) => void;
+  /** the demo page keeps nothing */
+  demo?: boolean;
   /** where on screen to open out from */
   from?: { x: number; y: number };
   /** shrinking back to the map */
@@ -126,21 +106,19 @@ export default function TripPage(p: Props) {
   );
 }
 
-function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been, onBeen, wished, onWish, hidden = false, onHide, others = NO_TRIPS, onSwap, onAsk, step }: Props & { step?: (d: number) => void }) {
+function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been, onBeen, wished, onWish, hidden = false, onHide, others = NO_TRIPS, onSwap, demo, step }: Props & { step?: (d: number) => void }) {
   const cur = spec.currency;
   const d = t.dest;
   const mode = t.best.mode;
   const word = MODE_WORD[mode];
   const home = t.originLabel;
 
-  /* ---- the weekend slider: moves the vehicle, the light and the dot on the route ---- */
+  /* ---- the weekend slider: moves the vehicle and the light ---- */
   const clock = useMemo(() => tripClock(t, spec), [t, spec]);
   const ride = useRef<HTMLImageElement>(null);
   const dark = useRef<HTMLDivElement>(null);
   const scrub = useRef<HTMLInputElement>(null);
   const now = useRef<HTMLElement>(null);
-  const line = useRef<SVGPathElement>(null);
-  const me = useRef<SVGCircleElement>(null);
   const prog = useRef(0);
   const playing = useRef(true);
   const draw = useCallback(() => {
@@ -159,11 +137,6 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
     r.style.transform = `translate(${x}px,${lift}px) scaleX(${f > 0.75 ? -1 : 1})`;
     dark.current!.style.opacity = `${ease(clamp(0.45 - Math.sin((((h % 24) - 6) / 12) * Math.PI) * 1.7)) * 0.8}`;
     s.value = `${f * 1000}`;
-    if (line.current && me.current) {
-      const q = line.current.getPointAtLength(line.current.getTotalLength() * (f < 0.25 ? f * 4 : f > 0.75 ? (1 - f) * 4 : 1));
-      me.current.setAttribute('cx', `${q.x}`);
-      me.current.setAttribute('cy', `${q.y}`);
-    }
     const day = dayName(addDays(t.window.depart, Math.floor(h / 24))).slice(0, 3);
     const time = clock.known || (f > 0.25 && f < 0.75) ? `${day} ${clockText(Math.round(h * 12) / 12)}` : day;
     const say = `${time}, ${f < 0.25 ? 'on the way' : f <= 0.75 ? `in ${d.name}` : 'heading home'}`;
@@ -193,34 +166,16 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
 
   /* ---- a hand-written plan and city map, for the places that have one ---- */
   const [guide, setGuide] = useState<Guide | null>(null);
-  const [stop, setStop] = useState(-1);
   useEffect(() => {
     if (!GUIDE_IDS.has(d.id)) return;
     let live = true;
     import('@/lib/data/guides').then((m) => live && setGuide(m.GUIDES[d.id] ?? null));
     return () => { live = false; };
   }, [d.id]);
-  const plan = useMemo(() => guide && planTimes(t.window.depart, t.window.ret).map((x) => ({ ...guide.plan[x.stop], when: x.when })), [guide, t.window]);
   const nights = t.window.nights;
   const stay = nights === 2 && dayName(t.window.depart) === 'Friday' ? 'weekend' : nights ? `${nights} night${nights === 1 ? '' : 's'}` : 'day';
   const aStay = nights && stay !== 'weekend' ? stay : `a ${stay}`;
 
-  /* ---- the way there ---- */
-  const shapeOf = useRoutes(NO_TRIPS, t);
-  const shape = shapeOf(t);
-  const route = useMemo(() => tripRoute(t, shape), [t, shape]);
-  const strip = useMemo(() => {
-    const pts = flatRoute(route);
-    const xs = pts.map((q) => q[0]);
-    const ys = pts.map((q) => q[1]);
-    const [x0, y0] = [Math.min(...xs) - 24, Math.min(...ys) - 28];
-    return { d: `M${pts.map((q) => q.map((v) => v.toFixed(1)).join(' ')).join('L')}`, box: `${x0} ${y0} ${Math.max(...xs) + 24 - x0} ${Math.max(...ys) + 28 - y0}`, a: pts[0], b: pts[pts.length - 1] };
-  }, [route]);
-  useEffect(draw, [draw, strip]);
-  const caption =
-    mode === 'flight' ? `${t.distanceKm.toLocaleString('en-US')} km as the plane flies`
-      : route.real ? `About ${Math.round(routeKm(route)).toLocaleString('en-US')} km by ${word}, drawn from the real route`
-        : shape === undefined ? 'Finding the real route…' : `${t.distanceKm.toLocaleString('en-US')} km in a straight line. We couldn’t find a mapped route`;
   const fare = fareWords(t, cur);
   const [outDay, backDay] = [shortDay(t.window.depart), shortDay(t.window.ret)];
   const T4 = clock.at.map(clockText);
@@ -239,42 +194,13 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
   ];
   const top = Math.max(1, ...rows.map((x) => x[1]));
   const month = monthOf(t.window.depart);
+  const lowest = Math.min(...t.alts.map((a) => a.total));
 
   const alike = useMemo(() => others
     .filter((o) => o.dest.id !== d.id)
     .map((o) => ({ o, both: o.dest.tags.filter((g) => d.tags.includes(g)) }))
     .sort((a, b) => b.both.length - a.both.length || Math.abs(a.o.total - t.total) - Math.abs(b.o.total - t.total))
     .slice(0, 3), [others, d, t.total]);
-
-  /* ---- live checks ---- */
-  const [offers, setOffers] = useState<Load<Offer[]>>({ state: 'idle' });
-  const [bus, setBus] = useState<Load<BusResult>>({ state: 'idle' });
-  const [ground, setGround] = useState<Load<Journey[]>>({ state: 'idle' });
-  const fromAir = spec.origins.find((o) => o.label === t.originLabel)?.airports[0];
-  const toAir = d.airports[0];
-  const hint = t.flightHint;
-  const groundOpt = t.options.find((o) => o.mode === 'train' || o.mode === 'bus' || o.mode === 'ferry');
-  async function run<T>(set: (l: Load<T>) => void, url: string, fallback: string, pick: (j: unknown) => T) {
-    set({ state: 'loading' });
-    try {
-      set({ state: 'done', data: pick(await getJson(url, fallback)) });
-    } catch (e) {
-      set({ state: 'error', msg: (e as Error).message });
-    }
-  }
-  const checkFlights = () =>
-    run(setOffers, `/api/live/flights?from=${fromAir}&to=${toAir}&depart=${t.window.depart}&ret=${t.window.ret}`, 'Search failed', (j) => (j as { offers: Offer[] }).offers);
-  const checkBus = () => {
-    const q = new URLSearchParams({
-      fromName: t.originLabel, fromLat: String(t.originLat), fromLon: String(t.originLon), toName: d.name, toLat: String(t.dest.lat), toLon: String(t.dest.lon),
-      depart: t.window.depart, ret: t.window.ret, leaveAfter: spec.when.leaveAfter, backBy: spec.when.backBy, overnight: spec.overnight ? '1' : '0',
-    });
-    return run(setBus, `/api/live/bus?${q}`, 'FlixBus lookup failed', (j) => j as BusResult);
-  };
-  const checkGround = () => {
-    const q = new URLSearchParams({ fromLat: String(t.originLat), fromLon: String(t.originLon), toLat: String(t.dest.lat), toLon: String(t.dest.lon), time: `${t.window.depart}T${spec.when.leaveAfter || '08:00'}:00` });
-    return run(setGround, `/api/live/ground?${q}`, 'Timetable lookup failed', (j) => (j as { journeys: Journey[] }).journeys);
-  };
 
   const book = t.best.links[0];
 
@@ -332,34 +258,9 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
         </div>
       </header>
 
-      {plan && guide ? (
-        <section className="tp-in tp-plan">
-          <div>
-            <h3>{nights ? `${aStay[0].toUpperCase()}${aStay.slice(1)}` : 'A day'} in {d.name}</h3>
-            <ol>
-              {plan.map((s, i) => {
-                const far = haversine(d.lat, d.lon, s.lat, s.lon);
-                return (
-                  <li key={s.title}>
-                    <button type="button" className={i === stop ? 'on' : ''} onClick={() => setStop(i)} onFocus={() => setStop(i)} onPointerEnter={(e) => e.pointerType === 'mouse' && setStop(i)}>
-                      <i>{i + 1}</i>
-                      <span><small>{s.when}</small><b>{s.title}</b>{s.text}{far > 9 && d.id !== 'cinque-terre' && <em> {Math.round(far)} km away</em>}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-            <p className="tp-sm">{guide.note ? `${guide.note} ` : ''}A suggestion to start from. Check opening hours before you go.</p>
-          </div>
-          <CityMap dest={d} stops={plan} on={stop} setOn={setStop} vehicles={mode === 'train' ? ['train1', 'train2', 'train3'] : [mode]} />
-        </section>
-      ) : !GUIDE_IDS.has(d.id) && (
-        <section className="tp-in">
-          <h3>{nights ? `${aStay[0].toUpperCase()}${aStay.slice(1)}` : 'A day'} in {d.name}</h3>
-          {d.tags.length > 0 && <p className="tp-good">Good for {and(d.tags.map(tagName))}.</p>}
-          {onAsk && <button type="button" className="btn" onClick={() => onAsk(`Plan ${aStay} in ${d.name}, ${d.country} for me, ${t.window.label}. Give me one thing for each morning, afternoon and evening.`)}>Ask for a plan</button>}
-        </section>
-      )}
+      <TripPlan trip={t} spec={spec} clock={clock} guide={guide} demo={demo} month={MONTHS[month - 1]}
+        heading={`${nights ? `${aStay[0].toUpperCase()}${aStay.slice(1)}` : 'A day'} in ${d.name}`}
+        goodFor={d.tags.length ? `${d.name} is good for ${and(d.tags.map(tagName))}.` : `Say what you like and get a plan for ${d.name}.`} />
 
       {guide && (
         <section className="tp-in">
@@ -376,21 +277,9 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
         </section>
       )}
 
+      <WaysThere trip={t} spec={spec} />
+
       <section className="tp-in tp-two">
-        <div>
-          <h3>Getting there</h3>
-          <svg className="tp-strip" viewBox={strip.box} aria-hidden="true">
-            <path className={`s1${route.real ? '' : ' guess'}`} d={strip.d} />
-            <path className={`s2 ${mode}`} d={strip.d} ref={line} />
-            <circle cx={strip.a[0]} cy={strip.a[1]} r="13" />
-            <circle cx={strip.b[0]} cy={strip.b[1]} r="13" />
-            <circle className="me" ref={me} r="15" />
-          </svg>
-          <p className="tp-cap">{caption}</p>
-          <div className="tp-leg"><b>{outDay}{clock.known ? ` ${T4[0]}` : ''}<small>{home}</small></b><i /><b>{clock.known ? T4[1] : `about ${duration(t.best.outMin)}`}<small>{clock.known ? d.name : `by ${word}`}</small></b></div>
-          <div className="tp-leg"><b>{backDay}{clock.known ? ` ${T4[2]}` : ''}<small>{d.name}</small></b><i /><b>{clock.known ? T4[3] : `about ${duration(t.best.outMin)}`}<small>{clock.known ? home : `by ${word}`}</small></b></div>
-          <p className="tp-sm">{fare.price} return. {fare.trust}{clock.known ? ' for these times' : ''}.</p>
-        </div>
         <div>
           <h3>What it costs</h3>
           <div className="tp-cost">
@@ -407,201 +296,35 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
               <span key={l.label}>{i > 0 && ', '}<a href={l.url} target="_blank" rel="noreferrer">{l.label}</a></span>
             ))}</p>
           )}
+        </div>
+        <div>
           {d.months.length > 0 && (
             <>
-              <h3 className="next">When to go</h3>
+              <h3>When to go</h3>
               <div className="tp-mon" aria-hidden="true">
                 {MONTHS.map((m, i) => <span key={m} className={`${d.months.includes(i + 1) ? 'g' : ''}${i + 1 === month ? ' n' : ''}`}>{m[0]}</span>)}
               </div>
               <p className="tp-sm">Best in {monthRanges(d.months)}. You’d go in {MONTHS[month - 1]}.</p>
             </>
           )}
-        </div>
-      </section>
-
-      <section className="tp-in">
-        <h3>All the ways there, {shortDates(t.window.depart, t.window.ret)}</h3>
-          <table className="ledger ways">
-            <thead>
-              <tr><th>Mode</th><th>One way</th><th style={{ textAlign: 'right' }}>Return pp</th></tr>
-            </thead>
-            <tbody>
-              {t.options.map((o, oi) => (
-                <tr key={`${o.mode}-${oi}`}>
-                  <td>
-                    <ModeChain option={o} /> {oi === 0 && <span className="flag">best fit</span>}
-                    {o.legs && (
-                      <ol className="legs">
-                        {o.legs.map((l, k) => (
-                          <li key={k} data-mode={l.mode}>
-                            {l.note}
-                            {l.price != null && <> · <b className="mono">{money(l.price, cur)}</b> <span className={`stamp ${l.source === 'live' ? 'live' : 'est'}`}>{l.source === 'live' ? 'live' : 'est.'}</span></>}
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                    {o.carrier && !o.noFare && <div>{o.carrier}</div>}
-                    {o.note && <div className="muted">{o.note}</div>}
-                    <div className="links">
-                      {o.noFare ? <span className="muted">Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}
-                      {o.links.map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}
-                    </div>
-                  </td>
-                  <td className="mono">
-                    {duration(o.outMin)}
-                    <div className="muted">{o.transfers ? `${o.transfers} change${o.transfers > 1 ? 's' : ''}` : 'direct'}</div>
-                  </td>
-                  <td className="num">
-                    {o.noFare ? (guessRange(o) ? <><GuessRange low={guessRange(o)![0]} high={guessRange(o)![1]} cur={cur} /><div className="num-note muted">{o.sure?.why}</div></> : <span className="muted">No live fare</span>) : <>
-                    {o.source === 'live' || o.priceHigh <= o.price ? money(o.price, cur) : `${money(o.price, cur)}–${money(o.priceHigh, cur).replace(/^\D/, '')}`}
-                    <div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? 'live' : 'est.'}</span><Sure sure={o.sure} /></div>
-                    {o.sure && <div className="num-note muted">{o.sure.why}</div>}
-                    {o.extraEst ? <div className="num-note muted">+ {money(o.extraEst, cur)} <span className="stamp est">est.</span><br />other legs<br /><b className="mono" style={{ color: 'var(--ink)' }}>= {money(o.price + o.extraEst, cur)}</b></div> : null}
-                    </>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        {(t.blocked?.length ?? 0) > 0 && (
-          <>
-            <h4>Also possible, outside your settings</h4>
-            <table className="ledger blocked">
-              <tbody>
-                {t.blocked!.map((b, i) => (
-                  <tr key={i}>
-                    <td>
-                      <ModeChain option={b.option} />
-                      <div className="near-why">{b.why}</div>
-                      {b.option.legs && <ol className="legs">{b.option.legs.map((l, k) => <li key={k} data-mode={l.mode}>{l.note}{l.price != null && <> · <b className="mono">{money(l.price, cur)}</b></>}</li>)}</ol>}
-                      <div className="links">{b.option.links.slice(0, 3).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
-                    </td>
-                    <td className="mono">{duration(b.option.outMin)}<div className="muted">{b.option.transfers ? `${b.option.transfers} chg` : 'direct'}</div></td>
-                    <td className="num">{b.option.noFare ? (guessRange(b.option) ? <GuessRange low={guessRange(b.option)![0]} high={guessRange(b.option)![1]} cur={cur} /> : <span className="muted">No live fare</span>) : <>{money(b.option.price + (b.option.extraEst ?? 0), cur)}<div><span className={`stamp ${b.option.source === 'live' ? 'live' : 'est'}`}>{b.option.source === 'live' ? 'live' : 'est.'}</span></div></>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </>
-        )}
-      </section>
-
-      <section className="tp-in tp-two">
-        <div>
-          <h3>Check it for real</h3>
-          <div className="row">
-            {fromAir && toAir && fromAir !== toAir && (
-              <button className="btn small" onClick={checkFlights} disabled={offers.state === 'loading'}>
-                {offers.state === 'loading' ? 'Asking Google Flights…' : `All airlines ${fromAir} → ${toAir}`}
-              </button>
-            )}
-            {t.options.some((o) => o.mode === 'bus') && (
-              <button className="btn small" onClick={checkBus} disabled={bus.state === 'loading'}>
-                {bus.state === 'loading' ? 'Asking FlixBus…' : 'Real FlixBus fares'}
-              </button>
-            )}
-            {groundOpt && (
-              <button className="btn small" onClick={checkGround} disabled={ground.state === 'loading'}>
-                {ground.state === 'loading' ? 'Reading timetables…' : 'Train & coach timetable'}
-              </button>
-            )}
-          </div>
-          {offers.state === 'error' && <p className="muted">{offers.msg}</p>}
-          {offers.state === 'done' && (
-            <div>
-              {!offers.data?.length && <p className="muted">No flights found for those dates.</p>}
-              {offers.data?.map((o, i) => (
-                <div className="offer" key={i}>
-                  <span>{o.airline} · {o.stops ? `${o.stops} stop${o.stops > 1 ? 's' : ''}` : 'nonstop'}</span>
-                  <b className="mono">{money(o.price, cur)}</b>
-                  <span className="mono">{o.from} {o.departTime.slice(11)} → {o.to} {o.arriveTime.slice(11)} · {duration(o.durationMin)}</span>
-                  <span className="muted">return, pp</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {bus.state === 'error' && <p className="muted">{bus.msg}</p>}
-          {bus.state === 'done' && bus.data && (
-            <div>
-              {bus.data.fare ? (
-                <p style={{ margin: '0 0 6px' }}>
-                  Cheapest return that fits your hours: <b className="mono">{money(bus.data.fare.priceUsd, cur)}</b>{' '}
-                  <a href={bus.data.fare.link} target="_blank" rel="noreferrer">Book on FlixBus ↗</a>
-                </p>
-              ) : (
-                <p className="muted" style={{ margin: '0 0 6px' }}>No FlixBus round trip fits your hours on these dates.</p>
-              )}
-              {([['Out', bus.data.out], ['Back', bus.data.back]] as const).map(([label, list]) =>
-                list.length > 0 && (
-                  <div key={label} style={{ marginBottom: 6 }}>
-                    <span className="caps muted">{label}</span>
-                    {list.slice(0, 6).map((ride, i) => (
-                      <div className="offer" key={i}>
-                        <span className="mono">{ride.dep.slice(11, 16)} → {ride.arr.slice(11, 16)} · {duration(ride.durationMin)}{ride.transfers ? ` · ${ride.transfers} chg` : ''}</span>
-                        <b className="mono">€{ride.priceEur.toFixed(2)}</b>
-                      </div>
-                    ))}
-                  </div>
-                ),
-              )}
-            </div>
-          )}
-          {ground.state === 'error' && <p className="muted">{ground.msg}</p>}
-          {ground.state === 'done' && (
-            <div style={{ display: 'grid', gap: 10 }}>
-              {!ground.data?.length && <p className="muted">No public transport journeys found that day.</p>}
-              {ground.data?.map((j, i) => (
-                <div className="journey" key={i}>
-                  <b className="mono">{time(j.start)} → {time(j.end)} · {duration(j.durationMin)} · {j.transfers} change{j.transfers === 1 ? '' : 's'}</b>
-                  {j.legs.filter((l) => l.mode !== 'LOCAL').map((l, k) => (
-                    <span key={k} className="mono muted">{time(l.start)} {l.line ?? l.mode.toLowerCase()} {l.agency ? `(${l.agency})` : ''} {l.from} → {l.to}</span>
-                  ))}
-                </div>
-              ))}
-              <p className="muted" style={{ fontSize: '0.75rem', margin: 0 }}>
-                Timetables: <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous</a> (open data). Times are schedules, not fares.
-              </p>
-            </div>
-          )}
-          {hint && (
+          {t.alts.length > 1 && (
             <>
-              <h4>Cheaper flights?</h4>
-            <div className="guide">
-              {hint.noRealFare ? (
-                <span>No live fare came back for these dates (we see Ryanair{spec.live ? ' and Google’s top results' : ''}), so the flight above shows only a rough estimate{hint.low ? <> (<GuessRange low={hint.low} high={hint.high} cur={cur} stamp={false} />)</> : null}. Other airlines may fly it: check them.</span>
-              ) : (
-                <span>The fare listed is live, but it may not be the whole market. Other airlines could still beat it.</span>
-              )}
-              {hint.airlines.length > 0 && <span className="muted">Budget airlines to check around here: {hint.airlines.join(', ')}.</span>}
-              <span className="row" style={{ gap: 12 }}>
-                {hint.links.map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}
-              </span>
-              <span className="muted">
-                Tips: flexible dates (±1 day) and nearby airports often save the most. Google Flights’ date grid and Skyscanner’s “whole month” view show it fast.
-              </span>
-            </div>
+              <h3 className={d.months.length ? 'next' : ''}>Other dates</h3>
+              <ul className="tp-alts">
+                {t.alts.map((a) => (
+                  <li key={a.window.label} className={a.window.label === t.window.label ? 'this' : ''}>
+                    <ModeIcon mode={a.mode} />
+                    <span><b>{shortDates(a.window.depart, a.window.ret)}</b>
+                      <small>{a.guess && a.range ? guessText(...a.range, cur) : a.source === 'live' ? money(a.price, cur) : approx(a.price, cur)} by {MODE_WORD[a.mode]}{a.window.label === t.window.label ? ', this trip' : ''}</small></span>
+                    {a.total === lowest && <em className="good">Cheapest</em>}
+                    <strong>{approx(a.total, cur)}</strong>
+                  </li>
+                ))}
+              </ul>
+              <p className="tp-sm">Each, everything included.</p>
             </>
           )}
         </div>
-        {t.alts.length > 1 && (
-          <div>
-            <h3>Other dates</h3>
-            <table className="ledger ways">
-              <tbody>
-                {t.alts.map((a) => (
-                  <tr key={a.window.label} style={a.window.label === t.window.label ? { fontWeight: 700 } : undefined}>
-                    <td>{a.window.label}</td>
-                    <td><LineBadge mode={a.mode} /></td>
-                    <td className="num">
-                      {a.guess && a.range ? <GuessRange low={a.range[0]} high={a.range[1]} cur={cur} /> : <>{money(a.price, cur)} <span className={`stamp ${a.source === 'live' ? 'live' : 'est'}`}>{a.source === 'live' ? 'live' : 'est.'}</span></>}
-                    </td>
-                    <td className="num muted">{a.guess ? guessAmount(a.total, cur) : money(a.total, cur)} all in</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </section>
 
       {alike.length > 0 && onSwap && (
@@ -629,7 +352,7 @@ function Body({ trip: t, spec, close, starred, onStar, compared, onCompare, been
       <footer className="tp-in tp-credit">
         {guide ? <>Main photo by {guide.photoBy}. Sights: {guide.sights.map((s) => `${s.name} by ${s.by} (${s.license})`).join('; ')}. All from Wikimedia Commons, resized. </>
           : d.imagePage ? <>Photo from <a href={d.imagePage} target="_blank" rel="noreferrer">Wikipedia / Wikimedia Commons</a>. </> : null}
-        Maps and routes © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>, via OSRM and <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous</a>. Real fares come from Ryanair, Google Flights and FlixBus. Everything marked ≈ is an estimate from local price levels.
+        Maps © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>. Timetables from <a href="https://transitous.org/sources/" target="_blank" rel="noreferrer">Transitous</a>. Real fares come from Ryanair, Google Flights and FlixBus. Everything marked ≈ is an estimate from local price levels.
       </footer>
     </>
   );

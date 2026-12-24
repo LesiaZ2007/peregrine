@@ -1,30 +1,17 @@
 import { NextResponse } from 'next/server';
 import { runTool, TOOLS } from '@/lib/chatTools';
+import { complete, failed, type ApiMsg } from '@/lib/groq';
 import { toUsd } from '@/lib/money';
-import { retryAfterSeconds } from '@/lib/retryAfter';
 import { rateLimited } from '@/lib/rateLimit';
 import { cleanSpec, InputError, trustedToday } from '@/lib/validate';
 
-// Chat assistant on Groq's free tier (OpenAI-compatible API). Key: GROQ_API_KEY.
-const URL = 'https://api.groq.com/openai/v1/chat/completions';
-// Groq's free tier allows ~8k tokens a minute per model, counting the prompt plus the reply allowance,
-// so every request is kept small, and a busy model hands over to the next one (each has its own allowance).
-const MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+// Chat assistant on Groq's free tier. Requests are kept small to fit its per-minute allowance (see lib/groq).
 const MAX_TOOL_ROUNDS = 3;
 const REPLY_TOKENS = 1100;
 const CONTEXT_CHARS = 6_000;
 const MAX_MESSAGES = 30;
 const MAX_CONTENT = 4_000;
 const TOOL_CHARS = 5_000;
-/** wait this long at most for the per-minute allowance to refill before giving up */
-const MAX_WAIT_S = 20;
-
-class RateLimited extends Error {
-  constructor(public waitS: number) { super('rate_limited'); }
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /** Settings the assistant may suggest; everything else in a suggestion is dropped. */
 const ALLOWED = new Set([
   'scope', 'regions', 'countries', 'places', 'tagsAny', 'tagsNone', 'minDistanceKm', 'maxDistanceKm', 'abroad', 'inSeasonOnly',
@@ -54,7 +41,6 @@ If the traveler asks you to change the search, end with ONE fenced block:
 Only include it if a change was asked for or clearly helps.`;
 
 interface Msg { role: 'user' | 'assistant'; content: string }
-type ApiMsg = { role: string; content?: string | null; tool_calls?: { id: string; function: { name: string; arguments: string } }[]; tool_call_id?: string; name?: string };
 
 export async function POST(req: Request) {
   const key = process.env.GROQ_API_KEY;
@@ -95,7 +81,7 @@ export async function POST(req: Request) {
   try {
     let text = '';
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const j = await complete(key, convo, round < MAX_TOOL_ROUNDS);
+      const j = await complete(key, convo, REPLY_TOKENS, round < MAX_TOOL_ROUNDS ? { tools: TOOLS, tool_choice: 'auto' } : {});
       const msg = j.choices?.[0]?.message;
       if (msg?.tool_calls?.length) {
         convo.push({ role: 'assistant', content: msg.content ?? '', tool_calls: msg.tool_calls });
@@ -130,43 +116,6 @@ export async function POST(req: Request) {
     }
     return NextResponse.json({ reply: text.replace(/```settings[\s\S]*?```/, '').trim(), patch, used });
   } catch (e) {
-    if (e instanceof RateLimited) {
-      const s = Math.ceil(e.waitS);
-      return NextResponse.json(
-        { error: 'rate_limited', retryAfter: s, message: `The assistant is busy: the free AI plan only allows so much per minute. Try again in about ${s < 60 ? `${s} seconds` : `${Math.ceil(s / 60)} minutes`}.` },
-        { status: 429, headers: { 'retry-after': String(s) } },
-      );
-    }
-    // Groq's own error text can include account details, so it stays in the server log
-    console.error('chat upstream error:', (e as Error).message);
-    return NextResponse.json({ error: 'upstream', message: 'The assistant couldn’t answer just now. Try again in a moment.' }, { status: 502 });
+    return failed(e, 'The assistant');
   }
-}
-
-type Completion = { choices?: { message?: ApiMsg }[]; error?: { message?: string } };
-
-/** One model call. A rate-limited model hands over to the next; if all are busy, wait briefly once. */
-async function complete(key: string, convo: ApiMsg[], withTools: boolean): Promise<Completion> {
-  let shortest = Infinity;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    for (const model of MODELS) {
-      const res = await fetch(URL, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model, temperature: 0.3, max_completion_tokens: REPLY_TOKENS, reasoning_effort: 'low', reasoning_format: 'hidden',
-          messages: convo, ...(withTools ? { tools: TOOLS, tool_choice: 'auto' } : {}),
-        }),
-        signal: AbortSignal.timeout(60_000),
-      });
-      const j = (await res.json().catch(() => ({}))) as Completion;
-      if (res.ok) return j;
-      const message = j.error?.message ?? `Groq ${res.status}`;
-      if (res.status !== 429) throw new Error(message);
-      shortest = Math.min(shortest, retryAfterSeconds(res.headers.get('retry-after'), message));
-    }
-    if (attempt === 0 && shortest <= MAX_WAIT_S) await sleep(shortest * 1000 + 250);
-    else break;
-  }
-  throw new RateLimited(shortest);
 }

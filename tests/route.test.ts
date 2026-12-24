@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GET } from '@/app/api/shapes/route';
 import { monthRanges } from '@/components/TripPage';
-import { flatRoute, routeKm, shapeUrl, tripRoute } from '@/lib/route';
+import { shapeUrl, tripRoute } from '@/lib/route';
 import { changedCount, DEFAULT_SPEC } from '@/lib/spec';
 import type { Mode, SearchSpec, Trip } from '@/lib/types';
 import { clockText, hourAt, planTimes, shortDates, tripClock } from '@/lib/weekend';
@@ -26,8 +26,7 @@ describe('the line on the globe', () => {
   it('says so when it has no real route', () => {
     const r = tripRoute(trip('bus'), null);
     expect(r.real).toBe(false);
-    expect(routeKm(r)).toBeGreaterThan(180);
-    expect(routeKm(r)).toBeLessThan(195);
+    [...r.pts[0], ...r.pts.at(-1)!].forEach((n, i) => expect(n).toBeCloseTo([11.26, 43.77, 10.99, 45.44][i], 6));
   });
   it('lifts only the flown part of a flight', () => {
     const r = tripRoute(trip('flight', { path: [[11.26, 43.77], [11.2, 43.8], [10.9, 45.4], [10.99, 45.44]] }));
@@ -35,12 +34,6 @@ describe('the line on the globe', () => {
     expect(Math.max(...r.lift)).toBeGreaterThan(0);
     expect([r.lift[0], r.lift.at(-1)]).toEqual([0, 0]);
     expect(shapeUrl(trip('flight'))).toBeNull();
-  });
-  it('lays flat from left to right', () => {
-    const f = flatRoute(tripRoute(trip('bus'), null));
-    expect(f[0][0]).toBeCloseTo(0);
-    expect(f.at(-1)![0]).toBeCloseTo(1000);
-    expect(f.at(-1)![1]).toBeCloseTo(0);
   });
 });
 

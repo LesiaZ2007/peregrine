@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DEFAULT_SPEC } from '@/lib/spec';
 import { K, useStored } from '@/lib/store';
 import { useDialogFocus } from '@/lib/useDialogFocus';
@@ -12,12 +12,8 @@ const MAX_CONTENT = 4000;
 interface Msg { role: 'user' | 'assistant'; content: string; patch?: Partial<SearchSpec> | null; used?: string[] }
 const EMPTY: Msg[] = [];
 
-/** Lets a page ask a question for you ("Plan my weekend in Porto"). */
-export interface ChatRef { ask: (text: string) => void }
-
 /** Floating assistant. `context` is rebuilt by each page from what's on screen. */
-export default function ChatDock({ context, prompts, onApply, open: openProp, onOpenChange, ref }: {
-  ref?: Ref<ChatRef>;
+export default function ChatDock({ context, prompts, onApply, open: openProp, onOpenChange }: {
   context: () => string; prompts: string[]; onApply?: (patch: Partial<SearchSpec>) => void;
   /** optional: let the page open and close it  */
   open?: boolean; onOpenChange?: (open: boolean) => void;
@@ -77,7 +73,6 @@ export default function ChatDock({ context, prompts, onApply, open: openProp, on
     }
   }
 
-  useImperativeHandle(ref, () => ({ ask: (text) => { setOpen(true); void ask(text); } }));
 
   if (!open) {
     return (

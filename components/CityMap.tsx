@@ -2,14 +2,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Destination } from '@/lib/types';
 
-export interface Stop { title: string; when: string; text: string; lat: number; lon: number }
+export interface Stop { title: string; when: string; text: string; lat?: number; lon?: number }
 interface MapFile { c: [number, number, number]; park?: string; water?: string; minor?: string; major?: string; rail?: string; walk?: string }
 
 const PARTS = ['park', 'water', 'minor', 'major', 'rail', 'walk'] as const;
 const R = 27; // stop marker radius, on a 1000-wide map
 
 /** Where each stop's number goes: on its spot, nudged apart, or on the rim with an arrow if it's out of town. */
-function layout([lat, lon, km]: MapFile['c'], stops: Stop[]) {
+function layout([lat, lon, km]: MapFile['c'], stops: { lat: number; lon: number }[]) {
   const k = Math.cos((lat * Math.PI) / 180) * 111.2;
   const out = stops.map((s) => {
     let x = (((s.lon - lon) * k) / km) * 500;
@@ -36,16 +36,21 @@ function layout([lat, lon, km]: MapFile['c'], stops: Stop[]) {
 }
 
 /** The city as a little planet: real streets on a disc, the plan's stops numbered, the vehicle circling it. */
-export default function CityMap({ dest, stops, on, setOn, vehicles }: { dest: Destination; stops: Stop[]; on: number; setOn: (i: number) => void; vehicles: string[] }) {
+export default function CityMap({ dest, stops, on, setOn, walk = true, vehicles }: { dest: Destination; stops: Stop[]; on: number; setOn: (i: number) => void; walk?: boolean; vehicles: string[] }) {
   const [map, setMap] = useState<MapFile | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
     fetch(`/guides/${dest.id}.json`, { signal: ctrl.signal }).then((r) => r.json() as Promise<MapFile>).then(setMap).catch(() => {});
     return () => ctrl.abort();
   }, [dest.id]);
-  const at = useMemo(() => (map ? layout(map.c, stops) : []), [map, stops]);
+  // only stops with a known spot, each remembering its number in the plan
+  const at = useMemo(() => {
+    if (!map) return [];
+    const known = stops.flatMap((s, n) => (s.lat != null && s.lon != null ? [{ n, lat: s.lat, lon: s.lon }] : []));
+    return layout(map.c, known).map((x, i) => ({ ...x, n: known[i].n }));
+  }, [map, stops]);
   // the lit stop is drawn last so nothing covers it
-  const order = at.map((_, i) => i).sort((a, b) => Number(a === on) - Number(b === on));
+  const order = at.map((_, i) => i).sort((a, b) => Number(at[a].n === on) - Number(at[b].n === on));
 
   return (
     <div className="tp-world">
@@ -53,7 +58,7 @@ export default function CityMap({ dest, stops, on, setOn, vehicles }: { dest: De
         {map && (
           <svg viewBox="0 0 1000 1000" role="img" aria-label={`Street map of ${dest.name} with the plan’s stops numbered`}>
             <circle className="land" cx="500" cy="500" r="500" />
-            {PARTS.map((p) => map[p] && <path key={p} className={p} d={map[p]} fillRule={p === 'water' ? 'evenodd' : undefined} />)}
+            {PARTS.map((p) => map[p] && (walk || p !== 'walk') && <path key={p} className={p} d={map[p]} fillRule={p === 'water' ? 'evenodd' : undefined} />)}
             {at.map((s, i) => !s.off && (
               <g key={i}>
                 <path className="tie" d={`M${s.tx} ${s.ty}L${s.x} ${s.y}`} />
@@ -63,11 +68,11 @@ export default function CityMap({ dest, stops, on, setOn, vehicles }: { dest: De
             {order.map((i) => {
               const s = at[i];
               return (
-                <g key={i} className={`stop${i === on ? ' on' : ''}`} transform={`translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})`} onPointerEnter={() => setOn(i)} onClick={() => setOn(i)}>
+                <g key={i} className={`stop${s.n === on ? ' on' : ''}`} transform={`translate(${s.x.toFixed(1)} ${s.y.toFixed(1)})`} onPointerEnter={() => setOn(s.n)} onClick={() => setOn(s.n)}>
                   <g>
                     {s.off && <path d={`M${R * 0.7} ${-R * 0.75}L${R * 1.6} 0L${R * 0.7} ${R * 0.75}Z`} transform={`rotate(${s.turn.toFixed(0)})`} />}
                     <circle r={R} />
-                    <text fontSize={R * 1.2} dy={R * 0.42}>{i + 1}</text>
+                    <text fontSize={R * 1.2} dy={R * 0.42}>{s.n + 1}</text>
                   </g>
                 </g>
               );

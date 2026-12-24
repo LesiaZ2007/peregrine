@@ -11,7 +11,7 @@ import { DEMO_SPEC } from '@/lib/demo';
 import { useTripActions } from '@/lib/useTripActions';
 import { MODES, type SearchResult, type SearchSpec, type SortKey, type Trip } from '@/lib/types';
 import { useRoutes } from '@/lib/useRoutes';
-import ChatDock, { type ChatRef } from './ChatDock';
+import ChatDock from './ChatDock';
 import Globe, { type GlobeRef } from './globe/Globe';
 import HomeBasePicker from './HomeBasePicker';
 import { MODE_WORD } from './icons';
@@ -51,7 +51,6 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
   const [leaving, setLeaving] = useState(false);
   const globe = useRef<GlobeRef>(null);
   const diving = useRef(false);
-  const chat = useRef<ChatRef>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pushScreen = () => { if (!window.history.state?.pgScreen) window.history.pushState({ pgScreen: true }, '', window.location.href); };
   const back = useCallback(() => {
@@ -268,7 +267,7 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
 
       {open && (
         <TripPage
-          trip={open} spec={spec} close={back} from={from} leaving={leaving} busy={chatOpen} others={others} onSwap={swapTrip} onAsk={(q) => chat.current?.ask(q)}
+          trip={open} spec={spec} close={back} from={from} leaving={leaving} busy={chatOpen} others={others} onSwap={swapTrip} demo={demo}
           starred={acts.isStarred(open)} onStar={() => acts.toggleStar(open)}
           compared={acts.inCompare(open)} onCompare={() => acts.toggleCompare(open)}
           been={visited.includes(open.dest.id)} onBeen={() => setVisited((v) => toggle(v, open.dest.id))}
@@ -293,7 +292,7 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
 
       {!drawer && (
         <ChatDock
-          ref={chat} open={chatOpen} onOpenChange={setChatOpen}
+          open={chatOpen} onOpenChange={setChatOpen}
           context={() => chatContext({ spec, results: open ? [open, ...trips.filter((t) => t.key !== open.key)] : trips, near, starred: acts.starred.map((s) => s.trip), compare: acts.compare, page: open ? `trip page for ${open.dest.name}` : 'planner' })}
           prompts={open
             ? [`Plan my time in ${open.dest.name}`, `Is ${open.dest.name} good value next to my other results?`, `What should I eat in ${open.dest.name}?`]
