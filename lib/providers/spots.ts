@@ -5,8 +5,10 @@ import { sameName } from '../plan';
 
 const URL_ = 'https://api.transitous.org/api/v1/geocode';
 const CAP = 1000;
-/** how far a day out can be */
+/** how far a trip out of town can be */
 const REACH_KM = 70;
+/** how far a stop in a big city can be from its center */
+const CITY_KM = 15;
 const IN_TOWN_KM = 4;
 /** names every other town has too: only believed close by */
 const COMMON = /^(der |the |old |main |stary |altes? )*(market( square| hall)?|markt(platz|halle)?|rynek|town( square| hall)?|main square|hauptplatz|rathaus(platz)?|altstadt|city cent(er|re)|cent(er|re|rum|ro)|square|castle|cathedral|botanical gardens?|river ?(walk|side|front)|promenade|piazza|plaza( mayor)?|duomo)$/i;
@@ -25,20 +27,20 @@ async function ask(text: string, near: Spot): Promise<Hit[]> {
   return (await res.json()) as Hit[];
 }
 
-/** The nearest place with that name, null if there is none, undefined if we couldn't ask. */
-export async function findSpot(name: string, town: string, near: Spot): Promise<Spot | null | undefined> {
-  const key = `${name.toLowerCase()}|${near.lat.toFixed(2)},${near.lon.toFixed(2)}`;
+/** The nearest place with that name, null if there is none, undefined if we couldn't ask. Only trips out of town (`away`) may be far off. */
+export async function findSpot(name: string, town: string, near: Spot, away = false): Promise<Spot | null | undefined> {
+  const key = `${name.toLowerCase()}|${near.lat.toFixed(2)},${near.lon.toFixed(2)}|${away}`;
   if (cache.has(key)) return cache.get(key);
   try {
     const nearest = (hits: Hit[]) => hits
-      .filter((h) => sameName(name, h.name) && !/parking|office/.test(h.category ?? ''))
+      .filter((h) => sameName(name, h.name) && !/parking|office|ticket|toll/.test(h.category ?? ''))
       .map((h) => {
         const km = haversine(near.lat, near.lon, h.lat, h.lon);
-        // the place itself beats a longer name, a business or a stop named after it
+        // the place itself beats a longer name, a business or a stop named after it. For a trip out of town, near matters little
         const off = (h.name.toLowerCase() === name.toLowerCase() ? 0 : 3) + (BUSINESS.test(h.category ?? '') ? 3 : 0) + (h.type === 'STOP' ? 1 : 0);
-        return { lat: h.lat, lon: h.lon, km, rank: km + off };
+        return { lat: h.lat, lon: h.lon, km, rank: (away ? km / 10 : km) + off };
       })
-      .filter((h) => h.km <= (COMMON.test(name) ? IN_TOWN_KM : REACH_KM))
+      .filter((h) => h.km <= (COMMON.test(name) ? IN_TOWN_KM : away ? REACH_KM : CITY_KM))
       .sort((a, b) => a.rank - b.rank)[0];
     const hits = await ask(name, near);
     let best = nearest(hits);

@@ -100,6 +100,15 @@ describe('finding a spot', () => {
     hits([{ type: 'PLACE', name: 'Marktplatz', category: 'square', lat: 51.38, lon: 12.5 }]);
     expect(await findSpot('Marktplatz', 'Leipzig', near)).toBeNull();
   });
+  it('only looks far away for trips out of town', async () => {
+    hits([{ type: 'PLACE', name: 'Giardini Pubblici', category: 'park', lat: 51.34, lon: 13.2 }]);
+    expect(await findSpot('Giardini Pubblici', 'Leipzig', near)).toBeNull();
+    expect(await findSpot('Giardini Pubblici', 'Leipzig', near, true)).toEqual({ lat: 51.34, lon: 13.2 });
+  });
+  it('picks the town itself for a trip, not a closer café named after it', async () => {
+    hits([{ type: 'PLACE', name: 'Quiosque Sintra', category: 'cafe_16', lat: 51.39, lon: 12.37 }, { type: 'PLACE', name: 'Sintra', category: 'town', lat: 51.34, lon: 12.7 }]);
+    expect(await findSpot('Sintra', 'Leipzig', near, true)).toEqual({ lat: 51.34, lon: 12.7 });
+  });
   it('says it could not ask when the service is down', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
     expect(await findSpot('Somewhere', 'Leipzig', near)).toBeUndefined();
