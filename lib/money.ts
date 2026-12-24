@@ -53,3 +53,5 @@ export function guessText(low: number, high: number, cur: Currency): string {
 export function guessAmount(usd: number, cur: Currency): string {
   return `≈ ${money(usd, cur)}`;
 }
+/** "≈€147": a total that is part estimate, which every all-in total is. */
+export const approx = (usd: number, cur: Currency) => `≈${money(usd, cur)}`;

@@ -1,34 +1,29 @@
 'use client';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { applyPatch, decodeSpec, DEFAULT_SPEC, encodeSpec, normalizeSpec, PRESETS } from '@/lib/spec';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { decodeSpec, DEFAULT_SPEC, encodeSpec, normalizeSpec } from '@/lib/spec';
 import Link from 'next/link';
 import { rechoose, travelCost } from '@/lib/pick';
-import { localToday } from '@/lib/dates';
+import { localToday, shortDay } from '@/lib/dates';
 import { chatContext } from '@/lib/brief';
-import { toUsd } from '@/lib/money';
+import { money, toUsd } from '@/lib/money';
 import { EMPTY_IDS, EMPTY_PRESETS, K, useStored, type SavedPreset } from '@/lib/store';
 import { DEMO_SPEC } from '@/lib/demo';
 import { useTripActions } from '@/lib/useTripActions';
-import type { SearchResult, SearchSpec, SortKey, Trip } from '@/lib/types';
-import PlanForm, { type CatalogEntry, type CountryEntry } from './PlanForm';
-import RouteChart, { type ShapeLeg } from './RouteChart';
-import TripSheet from './TripSheet';
-import ChatDock from './ChatDock';
-import TripSlip from './TripSlip';
-import MapStrip, { type MapStripHandle } from './MapStrip';
+import { MODES, type SearchResult, type SearchSpec, type SortKey, type Trip } from '@/lib/types';
+import { useRoutes } from '@/lib/useRoutes';
+import ChatDock, { type ChatRef } from './ChatDock';
+import Globe, { type GlobeRef } from './globe/Globe';
+import HomeBasePicker from './HomeBasePicker';
+import { MODE_WORD } from './icons';
+import { SORT, tagName, type CatalogEntry, type CountryEntry, type SecId } from './PlanForm';
+import Settings from './Settings';
+import TripPage from './TripPage';
+import TripRow from './TripRow';
 
 type Res = SearchResult & { quota: { left: number; total: number } | null };
-type View = 'search' | 'map' | 'list';
 
-/** Phones and small tablets get the one-thing-at-a-time layout with a tab bar. */
-const NARROW = '(max-width: 980px)';
-function useNarrow() {
-  return useSyncExternalStore(
-    (cb) => { const m = window.matchMedia(NARROW); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb); },
-    () => window.matchMedia(NARROW).matches,
-    () => false,
-  );
-}
+const NARROW = '(max-width: 900px)';
+const NONE: Trip[] = [];
 
 export default function Planner({ catalog, countries, hasLive, demo = false }: { catalog: CatalogEntry[]; countries: CountryEntry[]; hasLive: boolean; demo?: boolean }) {
   const [stored, setStored] = useStored<SearchSpec>(K.spec, demo ? DEMO_SPEC : DEFAULT_SPEC, demo);
@@ -47,30 +42,47 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
   const [error, setError] = useState<string | null>(null);
   const [hot, setHot] = useState<string | null>(null);
   const [open, setOpen] = useState<Trip | null>(null);
-  const [copied, setCopied] = useState(false);
   const booted = useRef(false);
-  const narrow = useNarrow();
-  const strip = useRef<MapStripHandle>(null);
   const [chatOpen, setChatOpen] = useState(false);
 
-  // phone views: search form, full-screen map, or the list; the back button steps between them
-  const [view, setViewRaw] = useState<View>('search');
-  const go = useCallback((v: View) => {
-    setViewRaw(v);
-    window.scrollTo(0, 0);
-    const want = v === 'search' ? '' : `#${v}`;
-    if (window.location.hash !== want) window.history.pushState(null, '', want || window.location.pathname);
+  // one screen on top of the map at a time; the back button closes it
+  const [drawer, setDrawer] = useState<{ sec: SecId | null } | null>(null);
+  const [from, setFrom] = useState<{ x: number; y: number }>();
+  const [leaving, setLeaving] = useState(false);
+  const globe = useRef<GlobeRef>(null);
+  const diving = useRef(false);
+  const chat = useRef<ChatRef>(null);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pushScreen = () => { if (!window.history.state?.pgScreen) window.history.pushState({ pgScreen: true }, '', window.location.href); };
+  const back = useCallback(() => {
+    if (window.history.state?.pgScreen) window.history.back();
+    else window.dispatchEvent(new PopStateEvent('popstate'));
   }, []);
   useEffect(() => {
     const onPop = () => {
-      setOpen(null);
-      const h = window.location.hash.slice(1);
-      setViewRaw(h === 'map' || h === 'list' ? h : 'search');
-      window.scrollTo(0, 0);
+      setDrawer(null);
+      setLeaving(true);
+      globe.current?.surface();
+      clearTimeout(leaveTimer.current);
+      leaveTimer.current = setTimeout(() => { setOpen(null); setLeaving(false); }, 650);
     };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    return () => { window.removeEventListener('popstate', onPop); clearTimeout(leaveTimer.current); };
   }, []);
+  const openTrip = useCallback(async (t: Trip) => {
+    if (diving.current) return;
+    diving.current = true;
+    setHot(t.key);
+    const at = await globe.current?.dive(t.key);
+    diving.current = false;
+    clearTimeout(leaveTimer.current);
+    setLeaving(false);
+    setFrom(at);
+    setOpen(t);
+    pushScreen();
+  }, []);
+  const swapTrip = useCallback((t: Trip) => { setOpen(t); setHot(t.key); void globe.current?.dive(t.key); }, []);
+  const openSettings = (sec: SecId | null) => { setDrawer({ sec }); pushScreen(); };
 
   const set = useCallback((patch: Partial<SearchSpec>) => setStored((s) => ({ ...normalizeSpec(s), ...patch })), [setStored]);
 
@@ -92,7 +104,7 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
     } finally {
       setLoading(false);
     }
-  }, [visited, wishlist, beenCountries]);
+  }, [visited, wishlist, beenCountries, demo]);
 
   // first load: a shared link (?s=) wins over what's stored on this device
   useEffect(() => {
@@ -109,16 +121,10 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
     const first = fromLink ?? (saved?.origins.length ? saved : null);
     if (fromLink) {
       setStored(fromLink);
-      window.history.replaceState(null, '', window.location.pathname);
+      window.history.replaceState(window.history.state, '', window.location.pathname);
     }
     if (first) {
-      setTimeout(() => {
-        const h = window.location.hash.slice(1);
-        const v = h === 'map' ? 'map' : 'list';
-        setViewRaw(v);
-        window.history.replaceState(null, '', `#${v}`);
-        run(first);
-      }, 0);
+      setTimeout(() => run(first), 0);
     }
   }, [run, setStored]);
 
@@ -133,26 +139,11 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
     // the way each trip leads with follows the sort, so "cheapest" really shows the cheapest way
     return (res?.trips ?? []).map((t) => rechoose(t, spec, spec.sort)).sort((a, b) => by[spec.sort](a) - by[spec.sort](b) || a.total - b.total);
   }, [res, spec]);
-  const near = res?.near ?? [];
+  const near = res?.near ?? NONE;
   const [showNear, setShowNear] = useState(false);
-
-  // real track shapes for the leading ground journeys (drawn on the map once they arrive)
-  const [shapes, setShapes] = useState<Record<string, ShapeLeg[] | null>>({});
-  useEffect(() => {
-    const ground = (res?.trips ?? []).filter((t) => t.best.mode === 'train' || t.best.mode === 'bus' || t.best.mode === 'ferry').slice(0, 12);
-    if (!ground.length) return;
-    const ctrl = new AbortController();
-    const items = ground.map((t) => ({
-      key: t.key, from: [t.originLat, t.originLon], to: [t.dest.lat, t.dest.lon], time: `${t.window.depart}T${spec.when.leaveAfter || '09:00'}:00`,
-    }));
-    fetch('/api/shapes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items }), signal: ctrl.signal })
-      .then((r) => (r.ok ? r.json() : { shapes: {} }))
-      .then((j: { shapes: Record<string, ShapeLeg[] | null> }) => setShapes((old) => ({ ...old, ...j.shapes })))
-      .catch(() => {});
-    return () => ctrl.abort();
-    // only when a new result set arrives
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [res]);
+  const lit = hot ?? trips[0]?.key ?? null;
+  const litTrip = useMemo(() => trips.find((t) => t.key === lit) ?? near.find((t) => t.key === lit) ?? null, [trips, near, lit]);
+  const shapeOf = useRoutes(trips, litTrip);
   const didDemoRun = useRef(false);
   useEffect(() => {
     if (!demo || didDemoRun.current) return;
@@ -161,230 +152,163 @@ export default function Planner({ catalog, countries, hasLive, demo = false }: {
   }, [demo, run]);
   const cur = spec.currency;
 
-  function share() {
-    const url = `${window.location.origin}/?s=${encodeSpec(spec)}`;
-    navigator.clipboard?.writeText(url).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    });
-  }
-  function savePreset() {
-    const name = window.prompt('Name this setup', 'My weekends');
-    if (!name) return;
-    setPresets((p) => [...p.filter((x) => x.name !== name), { id: `${Date.now()}`, name, spec: { ...spec, origins: spec.origins } }]);
-  }
   const toggle = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const search = (s: SearchSpec) => { setHot(null); void run(s); };
 
-  // on phones the trip sheet is a screen of its own, so the back button closes it
-  const openTrip = useCallback((t: Trip) => {
-    setOpen(t);
-    if (narrow && !window.history.state?.pgSheet) window.history.pushState({ pgSheet: true }, '', window.location.href);
-  }, [narrow]);
-  const closeTrip = useCallback(() => {
-    if (window.history.state?.pgSheet) window.history.back();
-    else setOpen(null);
+  /* phones: the place just under the map is the one lit on it */
+  const quiet = useRef(0);
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      if (raf || !window.matchMedia(NARROW).matches || document.documentElement.classList.contains('has-page')) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        if (performance.now() < quiet.current) return;
+        const line = (document.querySelector('.home-map')?.getBoundingClientRect().bottom ?? 0) + 70;
+        const rows = [...document.querySelectorAll<HTMLElement>('.home-list .r')];
+        const row = rows.find((r) => r.getBoundingClientRect().bottom > line);
+        if (row?.dataset.key && window.scrollY > 40) setHot(row.dataset.key);
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); cancelAnimationFrame(raf); };
   }, []);
-
-  function plot(s: SearchSpec) {
-    run(s);
-    if (narrow) go('list');
-  }
-  /** on a phone the first tap on a place lights it and brings its card up; the second opens it */
-  const pickOnMap = (t: Trip) => {
-    if (hot === t.key) openTrip(t);
-    else { setHot(t.key); strip.current?.show(t.key); }
+  /** a click opens a pin; on a touch screen the first tap lights it and brings its row up */
+  const pick = (key: string) => {
+    const t = trips.find((x) => x.key === key) ?? near.find((x) => x.key === key);
+    if (!t) return;
+    if (hot === key || window.matchMedia('(hover: hover)').matches) return void openTrip(t);
+    quiet.current = performance.now() + 900;
+    setHot(key);
+    document.querySelector(`.r[data-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
 
-  const title = spec.origins.length ? `From ${spec.origins.map((o) => o.label).join(' + ')}` : 'Peregrine';
+  const w = spec.when;
+  const pickedModes = MODES.filter((m) => spec.modes[m]);
+  const says: [SecId, string, string][] = [
+    ['from', 'From', spec.origins.map((o) => o.label).join(' or ') || 'somewhere'],
+    ['when', '', w.kind === 'exact' && w.depart ? `${shortDay(w.depart)}${w.ret ? ` to ${shortDay(w.ret)}` : ''}` : w.kind === 'window' ? `${w.nightsMin} to ${w.nightsMax} nights` : w.weekendsAhead === 1 ? 'next weekend' : `the next ${w.weekendsAhead} weekends`],
+    ['money', '', spec.budgetTotal != null ? `under ${money(spec.budgetTotal, cur)} all in` : spec.budgetTransport != null ? `under ${money(spec.budgetTransport, cur)} travel` : 'any budget'],
+    ['how', 'by', pickedModes.length >= 5 ? 'any way' : pickedModes.map((m) => MODE_WORD[m]).join(' or ') || 'nothing yet'],
+    ['where', 'for', spec.tagsAny.length ? spec.tagsAny.slice(0, 2).map(tagName).join(' or ') + (spec.tagsAny.length > 2 ? ' and more' : '') : spec.scope === 'anywhere' ? 'anything good' : 'places you picked'],
+  ];
+  const others = useMemo(() => (open && near.some((t) => t.key === open.key) ? [open, ...trips] : trips), [open, near, trips]);
+  const row = (t: Trip) => (
+    <TripRow key={t.key} trip={t} cur={cur} lit={lit === t.key} onLit={() => setHot(t.key)} open={() => void openTrip(t)}
+      starred={acts.isStarred(t)} onStar={() => acts.toggleStar(t)} compared={acts.inCompare(t)} onCompare={() => acts.toggleCompare(t)} />
+  );
 
   return (
-    <div className="planner" data-view={view}>
-      <aside className="plan" aria-label="Trip settings" id="settings">
-        <div className="plan-head">
-          {demo && (
-            <div className="mono" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 10px', margin: '0 0 8px', fontSize: '0.78rem', color: 'var(--accent)' }}>
-              <span>Demo · local only</span>
-              <Link href="/">Open full planner →</Link>
-              <a href="https://lastivka.dev/guide/peregrine/" rel="noopener">Field guide ↗</a>
+    <main className="home">
+      <div className="home-left">
+        <div className="home-hd">
+          {demo && <p className="home-demo">This is a demo. Nothing here is saved. <Link href="/">Plan your own</Link> or <a href="https://lastivka.dev/guide/peregrine/" rel="noopener">read about it</a>.</p>}
+          <h1>{w.kind === 'weekends' ? 'Where to this weekend?' : 'Where to next?'}</h1>
+          {spec.origins.length > 0 ? (
+            <>
+              <p className="ask">
+                {says.map(([sec, pre, text], i) => (
+                  <Fragment key={sec}>{pre && `${pre} `}<button type="button" onClick={() => openSettings(sec)}>{text}</button>{i === says.length - 1 ? '.' : ', '}</Fragment>
+                ))}
+              </p>
+              <div className="home-bar">
+                <button type="button" className="btn" onClick={() => openSettings(null)}>All settings</button>
+                <label><span>Sort by</span>
+                  <select className="input" aria-label="Sort by" value={spec.sort} onChange={(e) => { setHot(null); set({ sort: e.target.value as SortKey }); }}>
+                    {(Object.keys(SORT) as SortKey[]).map((k) => <option key={k} value={k}>{SORT[k]}</option>)}
+                  </select>
+                </label>
+              </div>
+            </>
+          ) : (
+            <div className="home-start">
+              <p>Say where you live. You’ll get trains, coaches, flights and ferries to places worth a weekend, with the whole cost added up.</p>
+              <HomeBasePicker value={spec.origins} onChange={(origins) => { const next = { ...spec, origins }; setStored(next); search(next); }} />
+              <button type="button" className="btn lt" onClick={() => openSettings(null)}>All settings</button>
+              <Link href="/demo">Look at a demo first</Link>
             </div>
           )}
-          <h1>Where can I get to?</h1>
-          <p>Set a home base, say what you’re after, and Peregrine plots every cheap way out: rail, coach, air, sea and shared cars.</p>
         </div>
-        <div className="presets" aria-label="Starting points">
-          {PRESETS.map((p) => (
-            <button key={p.id} type="button" className="preset" onClick={() => setStored(applyPatch(spec, p.patch))}>
-              <b>{p.name}</b>
-              <span>{p.hint}</span>
-            </button>
-          ))}
-          {presets.map((p) => (
-            <button key={p.id} type="button" className="preset" onClick={() => setStored(normalizeSpec(p.spec))} style={{ borderColor: 'var(--accent)' }}>
-              <b>{p.name}</b>
-              <span>your setup</span>
-            </button>
-          ))}
-        </div>
-        <PlanForm spec={spec} set={set} catalog={catalog} countries={countries} quota={res?.quota ?? null} hasLive={hasLive} />
-        <div className="go">
-          <button className="btn primary" onClick={() => plot(spec)} disabled={loading || !spec.origins.length}>
-            {loading ? 'Plotting…' : stale ? 'Re-plot routes' : 'Plot routes'}
-          </button>
-          <button className="btn small" onClick={savePreset} title="Save these settings as a starting point">Save setup</button>
-          <button className="btn small" onClick={share} title="Copy a link to this search">{copied ? 'Copied' : 'Share'}</button>
-        </div>
-      </aside>
-
-      <main className="results">
-        <div className="pane-map">
-          <RouteChart origins={spec.origins} trips={trips} near={near} shapes={shapes} hot={hot} setHot={setHot} open={openTrip} title={title}
-            fill={narrow} padBottom={narrow && trips.length ? 150 : 0} pick={narrow ? pickOnMap : undefined} />
-          {narrow && <MapStrip ref={strip} trips={trips} cur={cur} hot={hot} setHot={setHot} open={openTrip} />}
-          {narrow && loading && <div className="loading-bar map-loading" aria-label="Searching" />}
-        </div>
-
-        <div className="pane-list">
-        {spec.origins.length > 0 && (
-          <div className="m-summary">
-            <div>
-              <b>{title}</b>
-              <span className="mono">
-                {loading ? 'plotting routes…' : res ? `${trips.length} trips · ${res.windows.length} date${res.windows.length === 1 ? '' : 's'} · ${res.considered} places checked${stale ? ' · settings changed' : ''}` : 'not plotted yet'}
-              </span>
+        <div className="home-list" aria-busy={loading}>
+          {loading && <><div className="loading-bar" /><p className="home-say" role="status">Checking trains, coaches, flights and ferries…</p></>}
+          {!loading && stale && <p className="home-say stale">Settings changed. <button type="button" onClick={() => search(spec)}>Search again</button></p>}
+          {error && <p className="home-say" role="alert">Something went wrong: {error} <button type="button" onClick={() => search(spec)}>Try again</button></p>}
+          {res && !loading && !trips.length && (
+            <p className="home-say">Nothing fits those settings. Try a bigger budget, a longer journey or fewer hours there. <button type="button" onClick={() => openSettings(null)}>Change settings</button></p>
+          )}
+          {trips.map(row)}
+          {near.length > 0 && (
+            <div className="home-near">
+              <div><h2>Just outside your settings</h2><span>{near.length} place{near.length === 1 ? '' : 's'}, gray on the map</span></div>
+              <button type="button" className="btn lt" aria-expanded={showNear} onClick={() => setShowNear((v) => !v)}>{showNear ? 'Hide' : 'Show'}</button>
             </div>
-            <button type="button" className="btn small" onClick={() => go('search')}>Edit search</button>
-          </div>
-        )}
-        {loading && <div className="loading-bar" aria-label="Searching" />}
-
-        {!spec.origins.length && (
-          <div className="empty">
-            <h3>Start with where you’re based</h3>
-            <p>Type your city in 01 From (a town or an airport code). You can add more than one.</p>
-          </div>
-        )}
-        {error && <div className="empty"><h3>Something went wrong</h3><p>{error}</p></div>}
-
-        {res && (
-          <>
-            <div className="res-head">
-              <div>
-                <h2>{trips.length ? `${trips.length} ways out` : 'Nothing fits yet'}</h2>
-                <div className="meta">
-                  {res.considered} places checked · {res.windows.length} date{res.windows.length === 1 ? '' : 's'} · {res.live.calls + res.live.cached} live fare lookups
-                  {stale ? ' · settings changed' : ''}
-                </div>
-              </div>
+          )}
+          {showNear && near.map(row)}
+          {res && (
+            <div className="home-notes">
+              <p>{res.considered} places checked over {res.windows.length} date{res.windows.length === 1 ? '' : 's'}, with {res.live.calls + res.live.cached} live fare lookups. ≈ marks an estimate.</p>
+              {[...res.notes, ...res.live.errors].map((n) => <p key={n}>{n}</p>)}
             </div>
-            {trips.length > 1 && (
-              <div className="sortbar" role="group" aria-label="Sort results">
-                <span className="caps muted">Sort</span>
-                {([
-                  ['score', 'Best match'], ['total', 'Cheapest all in'], ['price', 'Cheapest travel'],
-                  ['time', 'Shortest journey'], ['hoursThere', 'Most time there'], ['distance', 'Nearest'],
-                ] as [SortKey, string][]).map(([k, label]) => (
-                  <button key={k} type="button" className="tag" aria-pressed={spec.sort === k} onClick={() => set({ sort: k })}>{label}</button>
-                ))}
-              </div>
-            )}
-            {(res.notes.length > 0 || res.live.errors.length > 0) && (
-              <div className="notes">
-                {res.notes.map((n) => <p key={n}>{n}</p>)}
-                {res.live.errors.map((n) => <p key={n}>{n}</p>)}
-              </div>
-            )}
-            {!trips.length && (
-              <div className="empty">
-                <h3>No trips match every setting</h3>
-                <p>Try a bigger budget, a longer journey limit, fewer hours required there, or more ways to travel.</p>
-              </div>
-            )}
-            <div className="slips">
-              {trips.map((t, i) => (
-                <TripSlip key={t.key} trip={t} rank={i + 1} cur={cur} hot={hot === t.key} setHot={setHot} open={() => openTrip(t)}
-                  starred={acts.isStarred(t)} onStar={() => acts.toggleStar(t)} compared={acts.inCompare(t)} onCompare={() => acts.toggleCompare(t)} />
-              ))}
-            </div>
-            {near.length > 0 && (
-              <>
-                <div className="near-head">
-                  <h3>Just outside your settings{near.some((t) => t.flags.includes('hidden')) ? ' · hidden places' : ''}</h3>
-                  <span className="muted" style={{ fontSize: '0.85rem' }}>{near.length} place{near.length === 1 ? '' : 's'}, greyed on the map</span>
-                  <button className="btn small" onClick={() => setShowNear((v) => !v)}>{showNear ? 'Hide' : 'Show'}</button>
-                </div>
-                {showNear && (
-                  <div className="slips">
-                    {near.map((t, i) => (
-                      <TripSlip key={`n-${t.key}`} trip={t} rank={i + 1} cur={cur} hot={hot === t.key} setHot={setHot} open={() => openTrip(t)}
-                        starred={acts.isStarred(t)} onStar={() => acts.toggleStar(t)} compared={acts.inCompare(t)} onCompare={() => acts.toggleCompare(t)} />
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </>
-        )}
+          )}
         </div>
-      </main>
+      </div>
+      <div className="home-map">
+        <Globe ref={globe} origins={spec.origins} trips={trips} near={near} shapeOf={shapeOf} lit={lit} follow={hot != null} setHot={setHot} pick={pick} cur={cur} />
+      </div>
 
-      <nav className="m-tabs" aria-label="Planner views">
-        <button type="button" aria-pressed={view === 'search'} onClick={() => go('search')}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h9M15 5h2M3 10h3M9 10h8M3 15h7M13 15h4" /><circle cx="13.5" cy="5" r="1.6" /><circle cx="7.5" cy="10" r="1.6" /><circle cx="11.5" cy="15" r="1.6" /></svg>
-          Search
-        </button>
-        <button type="button" aria-pressed={view === 'map'} onClick={() => go('map')} disabled={!res && !loading}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5 7.5 3l5 2 5-2v12l-5 2-5-2-5 2Z M7.5 3v12M12.5 5v12" /></svg>
-          Map
-        </button>
-        <button type="button" aria-pressed={view === 'list'} onClick={() => go('list')} disabled={!res && !loading}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" /></svg>
-          List{res && !loading ? <i className="mono">{trips.length}</i> : null}
-        </button>
-        <button type="button" aria-pressed={chatOpen} onClick={() => setChatOpen((v) => !v)}>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v9H8l-4 3v-3H3Z" /></svg>
-          Ask
-        </button>
-      </nav>
+      {drawer && (
+        <Settings
+          spec={spec} set={set} setAll={setStored} catalog={catalog} countries={countries} quota={res?.quota ?? null} hasLive={hasLive} start={drawer.sec}
+          presets={presets} savePreset={(name) => setPresets((p) => [...p.filter((x) => x.name !== name), { id: `${Date.now()}`, name, spec }])}
+          done={loading ? 'Searching…' : !res || stale ? 'Find trips' : `Show ${trips.length} place${trips.length === 1 ? '' : 's'}`}
+          onDone={() => { if (!loading && (!res || stale)) search(spec); back(); }}
+          close={back} shareUrl={() => `${window.location.origin}/?s=${encodeSpec(spec)}`}
+        />
+      )}
 
       {open && (
-        <TripSheet
-          trip={open}
-          spec={spec}
-          close={closeTrip}
-          starred={acts.isStarred(open)}
-          onStar={() => acts.toggleStar(open)}
-          compared={acts.inCompare(open)}
-          onCompare={() => acts.toggleCompare(open)}
-          been={visited.includes(open.dest.id)}
-          onBeen={() => setVisited((v) => toggle(v, open.dest.id))}
-          wished={wishlist.includes(open.dest.id)}
-          onWish={() => setWishlist((v) => toggle(v, open.dest.id))}
+        <TripPage
+          trip={open} spec={spec} close={back} from={from} leaving={leaving} busy={chatOpen} others={others} onSwap={swapTrip} onAsk={(q) => chat.current?.ask(q)}
+          starred={acts.isStarred(open)} onStar={() => acts.toggleStar(open)}
+          compared={acts.inCompare(open)} onCompare={() => acts.toggleCompare(open)}
+          been={visited.includes(open.dest.id)} onBeen={() => setVisited((v) => toggle(v, open.dest.id))}
+          wished={wishlist.includes(open.dest.id)} onWish={() => setWishlist((v) => toggle(v, open.dest.id))}
           hidden={spec.exclude.includes(open.dest.id)}
           onHide={() => {
-            const isHidden = spec.exclude.includes(open.dest.id);
-            const next = normalizeSpec({ ...spec, exclude: isHidden ? spec.exclude.filter((x) => x !== open.dest.id) : [...spec.exclude, open.dest.id] });
+            const next = normalizeSpec({ ...spec, exclude: toggle(spec.exclude, open.dest.id) });
             setStored(next);
-            closeTrip();
-            run(next);
+            back();
+            search(next);
           }}
         />
       )}
 
-      {acts.compare.length > 0 && !open && (
+      {acts.compare.length > 0 && !open && !drawer && (
         <div className="cmp-tray" role="status">
           <span>{acts.compare.length} to compare</span>
-          <Link className="btn small accent" href="/compare">Compare</Link>
-          <button className="btn small" onClick={() => acts.setCompare([])}>Clear</button>
+          <Link className="btn hot" href="/compare">Compare</Link>
+          <button type="button" className="btn" onClick={() => acts.setCompare([])}>Clear</button>
         </div>
       )}
 
-      <ChatDock
-        open={chatOpen}
-        onOpenChange={setChatOpen}
-        context={() => chatContext({ spec, results: trips, near, starred: acts.starred.map((s) => s.trip), compare: acts.compare, page: 'planner' })}
-        prompts={['Which of my top results is the best value and why?', 'Compare the places in my compare list', 'Find me somewhere with a beach under 150 all in', 'What could I do this weekend without flying?']}
-        onApply={(raw) => { const patch = { ...raw }; for (const k of ['budgetTotal', 'budgetTransport'] as const) { const v = patch[k]; if (typeof v === 'number') patch[k] = Math.round(toUsd(v, spec.currency)); } const next = normalizeSpec({ ...spec, ...patch, when: { ...spec.when, ...(patch.when ?? {}) }, modes: { ...spec.modes, ...(patch.modes ?? {}) }, weights: { ...spec.weights, ...(patch.weights ?? {}) } }); setStored(next); run(next); if (narrow) { setChatOpen(false); go('list'); } }}
-      />
-    </div>
+      {!drawer && (
+        <ChatDock
+          ref={chat} open={chatOpen} onOpenChange={setChatOpen}
+          context={() => chatContext({ spec, results: open ? [open, ...trips.filter((t) => t.key !== open.key)] : trips, near, starred: acts.starred.map((s) => s.trip), compare: acts.compare, page: open ? `trip page for ${open.dest.name}` : 'planner' })}
+          prompts={open
+            ? [`Plan my time in ${open.dest.name}`, `Is ${open.dest.name} good value next to my other results?`, `What should I eat in ${open.dest.name}?`]
+            : ['Which of my top results is the best value and why?', 'Compare the places in my compare list', 'Find me somewhere with a beach under 150 all in', 'What could I do this weekend without flying?']}
+          onApply={(raw) => {
+            const patch = { ...raw };
+            for (const k of ['budgetTotal', 'budgetTransport'] as const) { const v = patch[k]; if (typeof v === 'number') patch[k] = Math.round(toUsd(v, cur)); }
+            const next = normalizeSpec({ ...spec, ...patch, when: { ...spec.when, ...(patch.when ?? {}) }, modes: { ...spec.modes, ...(patch.modes ?? {}) }, weights: { ...spec.weights, ...(patch.weights ?? {}) } });
+            setStored(next);
+            if (open) back();
+            setChatOpen(false);
+            search(next);
+          }}
+        />
+      )}
+    </main>
   );
 }

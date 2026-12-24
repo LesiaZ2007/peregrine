@@ -11,11 +11,10 @@ import { EMPTY_IDS, EMPTY_PLAN, EMPTY_PRESETS, K, useStored, type PlanSlot, type
 import type { SearchResult, SearchSpec, Trip, TripWindow } from '@/lib/types';
 import { useTripActions } from '@/lib/useTripActions';
 import ChatDock from './ChatDock';
-import { LineBadge, ModeChain } from './icons';
+import { LineBadge, ModeChain, Star } from './icons';
 import { GuessAmount } from './Guess';
 import Photo from './Photo';
-import TripSheet from './TripSheet';
-import { Star } from './TripSlip';
+import TripPage from './TripPage';
 
 type Cands = { state: 'loading' | 'done' | 'error'; trips: Trip[]; msg?: string };
 
@@ -138,8 +137,8 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
             <span className="label">Weekends to plan: {weeks}</span>
             <input type="range" min={4} max={20} value={weeks} onChange={(e) => setWeeks(Number(e.target.value))} />
           </label>
-          <span className="muted" style={{ fontSize: '0.85rem' }}>
-            Uses your weekend days from the planner (03 When). {acts.starred.length ? `${acts.starred.length} starred places to choose from.` : 'Star some places first.'}
+          <span className="muted" style={{ fontSize: '0.9rem' }}>
+            Uses your weekend days from the planner (When). {acts.starred.length ? `${acts.starred.length} starred places to choose from.` : 'Star some places first.'}
           </span>
         </div>
         <div style={{ overflowX: 'auto' }}>
@@ -158,7 +157,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                   <tr key={w.depart} data-status={s.status}>
                     <td>
                       <b>{w.label}</b>
-                      <div className="muted mono" style={{ fontSize: '0.75rem' }}>{w.nights} nights{hasBusy ? ' · busy day' : ''}</div>
+                      <div className="muted mono" style={{ fontSize: '0.9rem' }}>{w.nights} nights{hasBusy ? ' · busy day' : ''}</div>
                     </td>
                     <td className="span2">
                       <select
@@ -176,8 +175,8 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                         <option value="__home">Staying put</option>
                         {starredTrips.map((x) => <option key={x.dest.id} value={x.dest.id}>★ {x.dest.name}</option>)}
                       </select>
-                      {t && <div style={{ marginTop: 6 }}><LineBadge mode={(s.checked?.mode as Trip['best']['mode']) ?? alt?.mode ?? t.best.mode} /> <span className={rough ? 'guess' : 'muted'} style={{ fontSize: '0.78rem' }}>{src}</span></div>}
-                      {s.note && <div className="near-why" style={{ fontSize: '0.78rem', marginTop: 4 }}>{s.note}</div>}
+                      {t && <div style={{ marginTop: 6 }}><LineBadge mode={(s.checked?.mode as Trip['best']['mode']) ?? alt?.mode ?? t.best.mode} /> <span className={rough ? 'guess' : 'muted'} style={{ fontSize: '0.9rem' }}>{src}</span></div>}
+                      {s.note && <div className="near-why" style={{ fontSize: '0.9rem', marginTop: 4 }}>{s.note}</div>}
                       {c && (
                         <div className="cands">
                           {c.state === 'loading' && <span className="muted">Pricing your starred places for this weekend…</span>}
@@ -185,7 +184,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                           {c.state === 'done' && !c.trips.length && <span className="muted">None of your starred places fit this weekend.</span>}
                           {c.trips.map((x) => (
                             <div className="cand" key={x.key}>
-                              <span><b>{x.dest.name}</b>{x.nearMiss?.length ? <span className="near-why" style={{ fontSize: '0.75rem' }}> · outside: {x.nearMiss[0]}</span> : null}</span>
+                              <span><b>{x.dest.name}</b>{x.nearMiss?.length ? <span className="near-why" style={{ fontSize: '0.9rem' }}> · outside: {x.nearMiss[0]}</span> : null}</span>
                               <span><ModeChain option={x.best} /> <span className="mono">{duration(x.best.outMin)}</span></span>
                               <span className="mono">{x.best.noFare ? <GuessAmount usd={x.total} cur={cur} /> : <>{m(x.total)} <span className={`stamp ${x.best.source === 'live' ? 'live' : 'est'}`}>{x.best.source === 'live' ? 'live' : 'est.'}</span></>}</span>
                               <span className="row" style={{ gap: 4 }}>
@@ -213,8 +212,8 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
             <tfoot>
               <tr>
                 <td>{planned.length} trip{planned.length === 1 ? '' : 's'} planned</td>
-                <td className="span2 muted" style={{ fontWeight: 400, fontSize: '0.8rem' }}>Unchecked weekends use prices from your last search.</td>
-                <td className={`num${guessed ? ' guess' : ''}`}>{guessed ? guessAmount(seasonTravel, cur) : m(seasonTravel)}{guessed > 0 && <div style={{ fontSize: '0.72rem' }}>incl. {guessed} rough estimate{guessed === 1 ? '' : 's'}</div>}</td>
+                <td className="span2 muted" style={{ fontWeight: 400, fontSize: '0.9rem' }}>Unchecked weekends use prices from your last search.</td>
+                <td className={`num${guessed ? ' guess' : ''}`}>{guessed ? guessAmount(seasonTravel, cur) : m(seasonTravel)}{guessed > 0 && <div style={{ fontSize: '0.9rem' }}>incl. {guessed} rough estimate{guessed === 1 ? '' : 's'}</div>}</td>
                 <td className={`num${guessed ? ' guess' : ''}`}>{guessed ? guessAmount(seasonTotal, cur) : m(seasonTotal)}</td>
                 <td />
               </tr>
@@ -238,12 +237,12 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                 </div>
                 <div className="row" style={{ marginTop: 6, gap: 8 }}>
                   <ModeChain option={t.best} />
-                  <span className="mono" style={{ fontSize: '0.82rem' }}>
+                  <span className="mono" style={{ fontSize: '0.9rem' }}>
                     {t.window.label} · {duration(t.best.outMin)} · {t.best.noFare ? <span className="guess">{guessRange(t.best) ? guessText(...guessRange(t.best)!, cur) : 'no live fare'} · {guessAmount(t.total, cur)} all in <span className="stamp guess">rough estimate</span></span> : <>{m(t.best.price)} {t.best.source === 'live' ? 'live' : 'est.'} · {m(t.total)} all in</>}
                   </span>
-                  {t.best.noFare && !t.dest.adHoc && <Link href={`/place/${t.dest.id}`} style={{ fontSize: '0.8rem' }}>Check the real fare →</Link>}
+                  {t.best.noFare && !t.dest.adHoc && <Link href={`/place/${t.dest.id}`} style={{ fontSize: '0.9rem' }}>Check the real fare →</Link>}
                 </div>
-                <div className="muted" style={{ fontSize: '0.75rem', marginTop: 4 }}>starred {new Date(savedAt).toLocaleDateString('en-US')} · prices change, check again before booking</div>
+                <div className="muted" style={{ fontSize: '0.9rem', marginTop: 4 }}>starred {new Date(savedAt).toLocaleDateString('en-US')} · prices change, check again before booking</div>
               </div>
               <div className="row">
                 <button className="btn small" onClick={() => acts.toggleCompare(t)}>{acts.inCompare(t) ? 'In compare' : 'Compare'}</button>
@@ -262,7 +261,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
             <div className="card" key={p.id}>
               <div>
                 <b>{p.name}</b>
-                <div className="muted" style={{ fontSize: '0.8rem' }}>from {p.spec.origins.map((o) => o.label).join(', ') || 'anywhere'} · {p.spec.when.kind}</div>
+                <div className="muted" style={{ fontSize: '0.9rem' }}>from {p.spec.origins.map((o) => o.label).join(', ') || 'anywhere'} · {p.spec.when.kind}</div>
               </div>
               <div className="row">
                 <Link className="btn small" href={`/?s=${encodeSpec(p.spec)}`}>Open</Link>
@@ -280,7 +279,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
         ] as const).map(([title, list, setList, hint]) => (
           <section key={title}>
             <h2>{title} ({list.length})</h2>
-            <p className="muted" style={{ fontSize: '0.85rem' }}>{hint}</p>
+            <p className="muted" style={{ fontSize: '0.9rem' }}>{hint}</p>
             <div className="tags">
               {list.map((id) => (
                 <button key={id} className="tag" onClick={() => setList(list.filter((x) => x !== id))}>
@@ -294,8 +293,8 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
 
       <section>
         <h2>Countries you’ve been to ({allBeen.length})</h2>
-        <p className="muted" style={{ fontSize: '0.85rem' }}>
-          Add countries yourself, or mark places “I’ve been” and their country joins the list. The planner can skip these (02 Where to).
+        <p className="muted" style={{ fontSize: '0.9rem' }}>
+          Add countries yourself, or mark places “I’ve been” and their country joins the list. The planner can skip these (Where to).
         </p>
         <div className="row" style={{ marginBottom: 10 }}>
           <select className="input" style={{ maxWidth: 280 }} value={addCc} onChange={(e) => setAddCc(e.target.value)} aria-label="Add a country">
@@ -315,7 +314,7 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
                 onClick={() => manual && setBeenCc((l) => l.filter((x) => x !== cc))}
                 aria-disabled={!manual}
               >
-                <span aria-hidden="true">{flag(cc)}</span> {ccName.get(cc) ?? cc}{manual ? <span className="x">×</span> : <span className="muted" style={{ fontSize: '0.7rem' }}> · places</span>}
+                <span aria-hidden="true">{flag(cc)}</span> {ccName.get(cc) ?? cc}{manual ? <span className="x">×</span> : <span className="muted" style={{ fontSize: '0.9rem' }}> · places</span>}
               </button>
             );
           })}
@@ -345,11 +344,11 @@ export default function TripsView({ names, ccOf, countries }: { names: Record<st
             }}
           />
         </div>
-        <p className="muted" style={{ fontSize: '0.8rem' }}>The backup holds your settings, stars, plan, compare list, setups, wishlist and been-there list. Importing replaces what’s here.</p>
+        <p className="muted" style={{ fontSize: '0.9rem' }}>The backup holds your settings, stars, plan, compare list, setups, wishlist and been-there list. Importing replaces what’s here.</p>
       </section>
 
       {open && (
-        <TripSheet
+        <TripPage
           trip={open}
           spec={spec}
           close={() => setOpen(null)}

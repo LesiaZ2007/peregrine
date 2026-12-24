@@ -132,3 +132,11 @@ export function decodeSpec(s: string): SearchSpec | null {
     return null;
   }
 }
+
+/** How many settings differ from the defaults. Home bases and currency don't count: everyone sets those. */
+export function changedCount(spec: SearchSpec): number {
+  const skip = new Set(['origins', 'currency', 'visited', 'beenCountries', 'wishlist', 'limit', 'when', 'weights']);
+  const diff = <T extends object>(a: T, b: T, not?: Set<string>) =>
+    (Object.keys(b) as (keyof T & string)[]).filter((k) => !not?.has(k) && JSON.stringify(a[k]) !== JSON.stringify(b[k])).length;
+  return diff(spec, DEFAULT_SPEC, skip) + diff(spec.when, DEFAULT_SPEC.when) + diff(spec.weights, DEFAULT_SPEC.weights);
+}

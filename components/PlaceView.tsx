@@ -4,7 +4,7 @@ import { localToday } from '@/lib/dates';
 import { useEffect, useMemo, useState } from 'react';
 import { chatContext } from '@/lib/brief';
 import { BED_FACTOR, FOOD_FACTOR, rates } from '@/lib/costs';
-import { bearingName, fmtCoord, haversine } from '@/lib/geo';
+import { bearingName, haversine } from '@/lib/geo';
 import { guessRange } from '@/lib/guess';
 import { hotelLinks } from '@/lib/links';
 import { duration, money } from '@/lib/money';
@@ -14,10 +14,9 @@ import type { Destination, Mode, SearchResult, SearchSpec, StayStyle, Trip } fro
 import { useTripActions } from '@/lib/useTripActions';
 import { GuessRange } from './Guess';
 import ChatDock from './ChatDock';
-import { LineBadge, MODE_LABEL, ModeChain, Sure } from './icons';
+import { LineBadge, MODE_LABEL, ModeChain, Sure, Star } from './icons';
 import Photo from './Photo';
-import TripSheet from './TripSheet';
-import { Star } from './TripSlip';
+import TripPage from './TripPage';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const STAYS: [StayStyle, string][] = [['hostel', 'Hostel bed'], ['budget', 'Budget room'], ['mid', 'Hotel']];
@@ -97,7 +96,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
             {t && <Star on={acts.isStarred(t)} onClick={() => acts.toggleStar(t)} label={dest.name} />}
             <h1>{dest.name}</h1>
           </div>
-          <div className="sub mono">{dest.country.toUpperCase()} · {fmtCoord(dest.lat, dest.lon)}{home && km != null ? ` · ${km.toLocaleString('en-US')} KM ${bearingName(home.lat, home.lon, dest.lat, dest.lon)} OF ${home.label.toUpperCase()}` : ''}</div>
+          <div className="sub">{dest.country}{home && km != null ? `, ${km.toLocaleString('en-US')} km ${bearingName(home.lat, home.lon, dest.lat, dest.lon)} of ${home.label}` : ''}</div>
           <p className="lead">{dest.blurb}</p>
           <div className="tags">{dest.tags.map((g) => <span key={g} className="tag" style={{ cursor: 'default' }}>{g.replace(/-/g, ' ')}</span>)}</div>
           <div className="months" aria-label="Best months">
@@ -112,7 +111,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
       </div>
 
       {!spec.origins.length && (
-        <div className="empty"><h3>Set your home base first</h3><p>Add where you’re based in the <Link href="/">planner</Link> (01 From), then come back.</p></div>
+        <div className="empty"><h3>Set your home base first</h3><p>Add where you’re based in the <Link href="/">planner</Link> (under From), then come back.</p></div>
       )}
       {spec.origins.length > 0 && state.loading && <div className="loading-bar" aria-label="Looking up ways there" />}
       {state.error && <div className="notes"><p>{state.error}</p></div>}
@@ -122,7 +121,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
         <>
           <section>
             <h2>Ways there from {t.originLabel} · best dates {t.window.label}</h2>
-            <p className="muted" style={{ fontSize: '0.85rem', marginTop: 0 }}>Shown with your limits switched off, so you see everything. Ways outside your settings are marked.</p>
+            <p className="muted" style={{ fontSize: '0.9rem', marginTop: 0 }}>Shown with your limits switched off, so you see everything. Ways outside your settings are marked.</p>
             <table className="ledger">
               <thead><tr><th>Way</th><th>One way</th><th style={{ textAlign: 'right' }}>Return pp</th></tr></thead>
               <tbody>
@@ -133,11 +132,11 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                       <td>
                         <ModeChain option={o} /> {i === 0 && <span className="flag">cheapest fit</span>}
                         {o.legs && <ol className="legs">{o.legs.map((l, k) => <li key={k} data-mode={l.mode}>{l.note}{l.price != null && <> · <b className="mono">{m(l.price)}</b> <span className={`stamp ${l.source === 'live' ? 'live' : 'est'}`}>{l.source === 'live' ? 'live' : 'est.'}</span></>}</li>)}</ol>}
-                        {why.length > 0 && <div className="near-why" style={{ fontSize: '0.78rem' }}>outside your settings: {why.join(', ')}</div>}
+                        {why.length > 0 && <div className="near-why" style={{ fontSize: '0.9rem' }}>outside your settings: {why.join(', ')}</div>}
                         <div className="links">{o.noFare ? <span className="muted">Look it up:</span> : o.source === 'estimate' && <span className="muted">Estimate. Real price:</span>}{o.links.slice(0, 4).map((l) => <a key={l.label} href={l.url} target="_blank" rel="noreferrer">{l.label} ↗</a>)}</div>
                       </td>
-                      <td className="mono" style={{ fontSize: '0.85rem' }}>{duration(o.outMin)}<div className="muted">{o.transfers ? `${o.transfers} chg` : 'direct'}</div></td>
-                      <td className="num">{o.noFare ? (guessRange(o) ? <><GuessRange low={guessRange(o)![0]} high={guessRange(o)![1]} cur={cur} /><div className="muted" style={{ fontSize: '0.75rem' }}>no live fare</div></> : <span className="muted">No live fare</span>) : <>{m(o.price + (o.extraEst ?? 0))}<div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</span><Sure sure={o.sure} /></div></>}</td>
+                      <td className="mono" style={{ fontSize: '0.9rem' }}>{duration(o.outMin)}<div className="muted">{o.transfers ? `${o.transfers} chg` : 'direct'}</div></td>
+                      <td className="num">{o.noFare ? (guessRange(o) ? <><GuessRange low={guessRange(o)![0]} high={guessRange(o)![1]} cur={cur} /><div className="muted" style={{ fontSize: '0.9rem' }}>no live fare</div></> : <span className="muted">No live fare</span>) : <>{m(o.price + (o.extraEst ?? 0))}<div><span className={`stamp ${o.source === 'live' ? 'live' : 'est'}`}>{o.source === 'live' ? (o.extraEst ? 'live+est.' : 'live') : 'est.'}</span><Sure sure={o.sure} /></div></>}</td>
                     </tr>
                   );
                 })}
@@ -157,7 +156,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                         <th scope="row">{a.window.label}</th>
                         {cells.map((c, i) => (
                           <td key={i} data-best={c != null && c.price === min}>
-                            {c ? <>{c.guess && c.range ? <GuessRange low={c.range[0]} high={c.range[1]} cur={cur} /> : <><b className="mono">{m(c.price)}</b> <span className={`stamp ${c.source === 'live' ? 'live' : 'est'}`}>{c.source === 'live' ? 'live' : 'est.'}</span></>}<div className="muted mono" style={{ fontSize: '0.75rem' }}>{duration(c.outMin)}</div></> : <span className="muted">—</span>}
+                            {c ? <>{c.guess && c.range ? <GuessRange low={c.range[0]} high={c.range[1]} cur={cur} /> : <><b className="mono">{m(c.price)}</b> <span className={`stamp ${c.source === 'live' ? 'live' : 'est'}`}>{c.source === 'live' ? 'live' : 'est.'}</span></>}<div className="muted mono" style={{ fontSize: '0.9rem' }}>{duration(c.outMin)}</div></> : <span className="muted">—</span>}
                           </td>
                         ))}
                       </tr>
@@ -180,7 +179,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
                     <LineBadge mode={mo} />
                     {ty ? <b className="mono">{m(ty.low)}{ty.high > ty.low ? `–${m(ty.high).replace(/^\D/, '')}` : ''}</b> : hint ? <GuessRange low={hint.low} high={hint.high} cur={cur} /> : <b className="mono muted">no real fare</b>}
                     <span className="muted">{ty ? `return, across ${ty.n} date${ty.n === 1 ? '' : 's'}` : hint ? 'no live fare found: rough range for this distance' : ''}</span>
-                    {hint && hint.airlines.length > 0 && <span className="muted" style={{ fontSize: '0.75rem' }}>try {hint.airlines.slice(0, 4).join(', ')}</span>}
+                    {hint && hint.airlines.length > 0 && <span className="muted" style={{ fontSize: '0.9rem' }}>try {hint.airlines.slice(0, 4).join(', ')}</span>}
                   </div>
                 );
               })}
@@ -206,7 +205,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
             })}
           </tbody>
         </table>
-        <p className="muted" style={{ fontSize: '0.8rem' }}>Estimates from local price levels, with food at “{spec.foodStyle === 'self' ? 'self-catering' : spec.foodStyle === 'cheap' ? 'cheap eats' : 'restaurants'}” (change it in the planner, 05 Money).</p>
+        <p className="muted" style={{ fontSize: '0.9rem' }}>Estimates from local price levels, with food at “{spec.foodStyle === 'self' ? 'self-catering' : spec.foodStyle === 'cheap' ? 'cheap eats' : 'restaurants'}” (change it in the planner, under Money).</p>
         <div className="links" style={{ fontSize: '0.9rem' }}>
           <span className="muted">Find a bed{t ? ` for ${t.window.label}` : ''}:</span>
           {hotelLinks(dest.name, dest.country, t?.window.depart ?? '', t?.window.ret ?? '', spec.travellers, spec.stayStyle).map((l) => (
@@ -216,7 +215,7 @@ export default function PlaceView({ dest }: { dest: Destination }) {
       </section>
 
       {open && t && (
-        <TripSheet
+        <TripPage
           trip={t} spec={spec} close={() => setOpen(false)}
           starred={acts.isStarred(t)} onStar={() => acts.toggleStar(t)} compared={acts.inCompare(t)} onCompare={() => acts.toggleCompare(t)}
           been={visited.includes(dest.id)} onBeen={() => setVisited((v) => (v.includes(dest.id) ? v.filter((x) => x !== dest.id) : [...v, dest.id]))}

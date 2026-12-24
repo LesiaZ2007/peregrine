@@ -90,4 +90,4 @@ npm run data:airports   # rebuild lib/data/airports.json from OurAirports
 
 ## Credits
 
-Timetables: [Transitous](https://transitous.org/sources/). Airports: [OurAirports](https://ourairports.com/data/) (public domain). Map data: Natural Earth via `world-atlas`. Town search: [Open-Meteo](https://open-meteo.com/) geocoding. Photos: Wikipedia / Wikimedia Commons.
+Timetables: [Transitous](https://transitous.org/sources/). Airports: [OurAirports](https://ourairports.com/data/) (public domain). Globe: NASA Blue Marble and Black Marble, borders from Natural Earth via `world-atlas`. City maps and road routes: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), routed by [OSRM](https://project-osrm.org/). Vehicles: [Kenney](https://kenney.nl/) (CC0). Fonts: Barlow (OFL). Town search: [Open-Meteo](https://open-meteo.com/) geocoding. Photos: Wikipedia / Wikimedia Commons.

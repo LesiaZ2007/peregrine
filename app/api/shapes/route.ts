@@ -1,19 +1,25 @@
 import { NextResponse } from 'next/server';
-import { pool } from '@/lib/live';
-import { routeShape } from '@/lib/providers/shapes';
+import { ROUTE_KINDS, routeShape, type RouteKind } from '@/lib/providers/shapes';
 
-const MAX = 12;
+/** "43.770,11.256" → [43.77, 11.256], or null */
+function point(s: string | null): [number, number] | null {
+  const [lat, lon] = (s ?? '').split(',').map(Number);
+  if (!s || !Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return [Math.round(lat * 1000) / 1000, Math.round(lon * 1000) / 1000];
+}
 
-interface Item { key: string; from: [number, number]; to: [number, number]; time: string }
-
-/** Real track shapes for up to 12 ground journeys, for the map. */
-export async function POST(req: Request) {
-  const body = (await req.json().catch(() => null)) as { items?: Item[] } | null;
-  const items = (body?.items ?? [])
-    .filter((i) => typeof i.key === 'string' && [...(i.from ?? []), ...(i.to ?? [])].every(Number.isFinite) && !Number.isNaN(Date.parse(i.time)))
-    .slice(0, MAX);
-  const got = await pool(items, 3, (i) => routeShape(i.from, i.to, new Date(i.time).toISOString()));
-  const shapes: Record<string, unknown> = {};
-  got.forEach((g, k) => { shapes[items[k].key] = g.status === 'fulfilled' ? g.value : null; });
-  return NextResponse.json({ shapes });
+/** The real line one ground trip follows, for the map: /api/shapes?mode=train&from=43.77,11.26&to=41.9,12.5 */
+export async function GET(req: Request) {
+  const q = new URL(req.url).searchParams;
+  const mode = q.get('mode') as RouteKind;
+  const from = point(q.get('from'));
+  const to = point(q.get('to'));
+  if (!from || !to || !ROUTE_KINDS.includes(mode)) return NextResponse.json({ shape: null }, { status: 400 });
+  try {
+    const shape = await routeShape(mode, from, to);
+    return NextResponse.json({ shape }, { headers: { 'cache-control': 'public, max-age=86400, s-maxage=604800' } });
+  } catch {
+    // the map falls back to a plain dashed line; try again later
+    return NextResponse.json({ shape: null }, { headers: { 'cache-control': 'no-store' } });
+  }
 }
