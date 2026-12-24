@@ -2,7 +2,11 @@
 import { addDays } from './dates';
 import { dayName } from './weekend';
 
-export interface PlanItem { when: string; title: string; text: string; lat?: number; lon?: number }
+export interface PlanItem {
+  when: string; title: string; text: string; lat?: number; lon?: number;
+  /** we looked and no place with this name turned up nearby */
+  lost?: boolean;
+}
 export interface MyPlan { at: string; items: PlanItem[] }
 export type Plans = Record<string, MyPlan>;
 export const NO_PLANS: Plans = {};
@@ -43,11 +47,31 @@ export function cleanItems(raw: unknown, slots: string[], max = MAX_ITEMS): Plan
     .slice(0, max);
 }
 
+const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/ł/gi, 'l').replace(/ø/gi, 'o').replace(/æ/gi, 'ae')
+  .toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** Does a map's name match the one asked for? Every word of one has to be in the other, and at least half of the longer one. */
+export function sameName(asked: string, found: string): boolean {
+  const [a, b] = [new Set(words(asked)), new Set(words(found))];
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  return small.size > 0 && [...small].every((w) => big.has(w)) && small.size * 2 >= big.size;
+}
+
+/** Reads the spots the server found for each stop. */
+export function withSpots(items: PlanItem[], raw: unknown): PlanItem[] {
+  const all = (Array.isArray(raw) ? raw : []) as Partial<PlanItem>[];
+  return items.map((s) => {
+    const r = all.find((x) => x?.title === s.title);
+    if (typeof r?.lat === 'number' && typeof r.lon === 'number') return { ...s, lat: r.lat, lon: r.lon };
+    return r?.lost === true ? { ...s, lost: true } : s;
+  });
+}
+
 /** Stops that were in the old plan keep their spot on the map. */
 export function keepSpots(next: PlanItem[], known: PlanItem[]): PlanItem[] {
   return next.map((s) => {
     const k = known.find((o) => o.lat != null && o.title.toLowerCase() === s.title.toLowerCase());
-    return k ? { ...s, lat: k.lat, lon: k.lon } : s;
+    return k ? { when: s.when, title: s.title, text: s.text, lat: k.lat, lon: k.lon } : s;
   });
 }
 
