@@ -1,6 +1,7 @@
 // Real train / bus / ferry timetables from Transitous (MOTIS), a free community service.
 // Schedules only — no fares. Attribution: https://transitous.org/sources/
 import 'server-only';
+import { TRANSITOUS_AGENT } from './agent';
 
 const BASE = 'https://api.transitous.org/api/v5/plan';
 const TTL = 30 * 60 * 1000;
@@ -45,7 +46,7 @@ export async function journeys(from: [number, number], to: [number, number], tim
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < TTL) return hit.data;
   const res = await fetch(`${BASE}?${params}`, {
-    headers: { 'User-Agent': 'Peregrine trip planner (open source)' },
+    headers: { 'User-Agent': TRANSITOUS_AGENT },
     cache: 'no-store',
     signal: AbortSignal.timeout(25_000),
   });

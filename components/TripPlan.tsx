@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Guide } from '@/lib/data/guides';
 import { FOOD_LABEL } from '@/lib/costs';
+import { MAP_IDS } from '@/lib/data/guideIds';
 import { haversine } from '@/lib/geo';
-import { cleanItems, keepSpots, NO_PLANS, planSlots, savePlan, WISHES, type PlanItem, type Plans } from '@/lib/plan';
+import { cleanItems, keepSpots, NO_PLANS, planSlots, savePlan, WISHES, withSpots, type PlanItem, type Plans } from '@/lib/plan';
 import { K, useStored } from '@/lib/store';
 import type { SearchSpec, Trip } from '@/lib/types';
 import { planTimes, type Clock } from '@/lib/weekend';
@@ -14,6 +15,7 @@ interface Props {
 }
 
 const mapLink = (s: PlanItem, t: Trip) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${s.title}, ${t.dest.name}, ${t.dest.country}`)}`;
+const LOST = 'We couldn’t find this one on the map. Look it up first, or swap it.';
 
 /** The plan for the days away: written for you, then changed stop by stop or all at once. Saved on this device. */
 export default function TripPlan({ trip: t, spec, clock, guide, heading, goodFor, month, demo = false }: Props) {
@@ -68,14 +70,14 @@ export default function TripPlan({ trip: t, spec, clock, guide, heading, goodFor
       const r = await fetch('/api/plan', {
         method: 'POST', headers: { 'content-type': 'application/json' }, signal: c.signal,
         body: JSON.stringify({
-          place: `${d.name}, ${d.country}`, month, slots,
+          place: `${d.name}, ${d.country}`, month, slots, lat: d.lat, lon: d.lon,
           style: `${FOOD_LABEL[spec.foodStyle]}, ${spec.includeSights ? 'some paid sights are fine' : 'free sights only'}, ${spec.travellers === 1 ? 'one person' : `${spec.travellers} people`}`,
           items: items.map(({ when, title, text }) => ({ when, title, text })), ...body,
         }),
       });
       const j = (await r.json()) as { items?: unknown; message?: string };
       if (!r.ok) throw new Error(j.message ?? 'The planner couldn’t answer just now. Try again in a moment.');
-      return keepSpots(cleanItems(j.items, slots), [...items, ...ours]);
+      return keepSpots(withSpots(cleanItems(j.items, slots), j.items), [...items, ...ours]);
     } catch (e) {
       if (!c.signal.aborted) setError(e instanceof TypeError ? 'Could not reach the planner.' : (e as Error).message);
       return null;
@@ -104,7 +106,7 @@ export default function TripPlan({ trip: t, spec, clock, guide, heading, goodFor
 
   const many = items.length > 0;
   return (
-    <section className={`tp-in tp-plan${guide ? '' : ' bare'}`} aria-busy={busy !== ''}>
+    <section className={`tp-in tp-plan${MAP_IDS.has(d.id) ? '' : ' bare'}`} aria-busy={busy !== ''}>
       <div className="pl-list">
         <h3>{heading}</h3>
         {!many && <p className="tp-good">{goodFor}</p>}
@@ -116,7 +118,7 @@ export default function TripPlan({ trip: t, spec, clock, guide, heading, goodFor
                 <li key={`${s.when}-${s.title}`} className={i === on ? 'on' : ''} onPointerEnter={(e) => e.pointerType === 'mouse' && setOn(i)}>
                   <button type="button" className="pl-stop" aria-expanded={open === i} onClick={() => edit(i)} onFocus={() => setOn(i)}>
                     <i>{i + 1}</i>
-                    <span><small>{s.when}</small><b>{s.title}</b>{s.text}{far > 9 && d.id !== 'cinque-terre' && <em> {Math.round(far)} km away</em>}</span>
+                    <span><small>{s.when}</small><b>{s.title}</b>{s.text}{far > 9 && d.id !== 'cinque-terre' && <em> {Math.round(far)} km away</em>}{s.lost && <strong className="pl-lost">{LOST}</strong>}</span>
                     <u>{open === i ? 'Close' : 'Change'}</u>
                   </button>
                   {open === i && (
@@ -129,7 +131,7 @@ export default function TripPlan({ trip: t, spec, clock, guide, heading, goodFor
                       </div>
                       {ideas.map((x) => (
                         <div className="pl-idea" key={x.title}>
-                          <p><b>{x.title}</b>{x.text}</p>
+                          <p><b>{x.title}</b>{x.text}{x.lost && <strong className="pl-lost">{LOST}</strong>}</p>
                           <button type="button" onClick={() => put([...items.slice(0, i + 1), x, ...items.slice(i + 1)])}>Add</button>
                           <button type="button" onClick={() => put(items.map((y, k) => (k === i ? x : y)))}>Use instead</button>
                         </div>
@@ -144,7 +146,7 @@ export default function TripPlan({ trip: t, spec, clock, guide, heading, goodFor
       </div>
 
       <div className="pl-side">
-        {guide && <CityMap dest={d} stops={items} on={on} setOn={setOn} walk={!mine} vehicles={t.best.mode === 'train' ? ['train1', 'train2', 'train3'] : [t.best.mode]} />}
+        {MAP_IDS.has(d.id) && <CityMap dest={d} stops={items} on={on} setOn={setOn} walk={!mine} vehicles={t.best.mode === 'train' ? ['train1', 'train2', 'train3'] : [t.best.mode]} />}
         <form className="pl-tune" onSubmit={(e) => { e.preventDefault(); if (busy === '') void write(); }}>
           <h4>{many ? 'Change the plan' : 'What are you after?'}</h4>
           <div className="tags">
@@ -159,7 +161,7 @@ export default function TripPlan({ trip: t, spec, clock, guide, heading, goodFor
           </div>
           {error && <p className="pl-err" role="alert">{error}</p>}
           {many && <p className="tp-sm">{mine
-            ? `Written with AI${demo ? '' : ' and saved on this device'}. Look places up on the map and check opening hours before you go.${guide ? ' New stops aren’t on the city map.' : ''}`
+            ? `Written with AI${demo ? '' : ' and saved on this device'}. Places are looked up on OpenStreetMap, but check opening hours before you go.`
             : `${guide?.note ? `${guide.note} ` : ''}A suggestion to start from. Check opening hours before you go.`}</p>}
         </form>
       </div>

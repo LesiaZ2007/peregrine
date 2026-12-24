@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 import { POST } from '@/app/api/plan/route';
-import { cleanItems, keepSpots, planSlots, savePlan } from '@/lib/plan';
+import { findSpot } from '@/lib/providers/spots';
+import { cleanItems, keepSpots, planSlots, sameName, savePlan, withSpots } from '@/lib/plan';
 
 const SLOTS = ['Friday evening', 'Saturday morning'];
 
@@ -28,6 +29,20 @@ describe('plan checks', () => {
     const got = keepSpots([{ when: 'a', title: 'market', text: '' }, { when: 'a', title: 'New', text: '' }], [{ when: 'a', title: 'Market', text: '', lat: 1, lon: 2 }]);
     expect(got[0]).toMatchObject({ lat: 1, lon: 2 });
     expect(got[1].lat).toBeUndefined();
+  });
+  it('matches map names, but not lookalikes', () => {
+    expect(sameName('Großer Garten', 'Grosser Garten')).toBe(true);
+    expect(sameName('Zwinger Palace', 'Zwinger')).toBe(true);
+    expect(sameName('Zwinger', 'Aparthotel am Zwinger')).toBe(false);
+    expect(sameName('Döhlen Forest Loop', 'Döhlener Straße')).toBe(false);
+    expect(sameName('Kraków', 'Krakow')).toBe(true);
+    expect(sameName('', 'x')).toBe(false);
+  });
+  it('takes only real numbers as spots', () => {
+    const a = { when: 'x', title: 'A', text: '' };
+    expect(withSpots([a], [{ title: 'A', lat: 1, lon: 2 }])[0]).toMatchObject({ lat: 1, lon: 2 });
+    expect(withSpots([a], [{ title: 'A', lost: true }])[0].lost).toBe(true);
+    expect(withSpots([a], [{ title: 'A', lat: '1' }])[0]).toEqual(a);
   });
   it('saves, clears and drops the oldest', () => {
     let all = {};
@@ -56,10 +71,46 @@ describe('plan route', () => {
     const r = await call({ place: 'Dresden', slots: SLOTS, act: 'more', title: 'Old Town', when: SLOTS[0], items: [{ when: SLOTS[0], title: 'Old Town', text: 'x' }] });
     expect((await r.json()).items.map((s: { title: string }) => s.title)).toEqual(['River walk']);
   });
+  it('offers only ideas that are on the map', async () => {
+    vi.stubEnv('GROQ_API_KEY', 'test');
+    const stops = [{ when: SLOTS[0], title: 'Fake Loop', text: 'x', map: 'Fake Loop' }, { when: SLOTS[0], title: 'Big Garden', text: 'x', map: 'Großer Garten' }];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('groq')
+      ? Response.json({ choices: [{ message: { content: JSON.stringify({ stops }) } }] })
+      : Response.json([{ type: 'PLACE', name: 'Großer Garten', lat: 51.04, lon: 13.76 }, { type: 'PLACE', name: 'Fake Loop', lat: 10, lon: 10 }]))));
+    const r = await call({ place: 'Dresden', slots: SLOTS, act: 'more', title: 'Zwinger', when: SLOTS[0], lat: 51.05, lon: 13.74 });
+    expect((await r.json()).items).toEqual([{ when: SLOTS[0], title: 'Big Garden', text: 'x', lat: 51.04, lon: 13.76 }]);
+  });
   it('reports an unusable answer as an error', async () => {
     vi.stubEnv('GROQ_API_KEY', 'test');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.stubGlobal('fetch', reply([]));
     expect((await call({ place: 'Dresden', slots: SLOTS })).status).toBe(502);
+  });
+});
+
+describe('finding a spot', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+  const near = { lat: 51.34, lon: 12.37 };
+  const hits = (list: object[]) => vi.stubGlobal('fetch', vi.fn(async () => Response.json(list)));
+  it('prefers the place itself to a shop named after it', async () => {
+    hits([{ type: 'PLACE', name: 'Galata art', category: 'carpet_14', lat: 51.34, lon: 12.37 }, { type: 'PLACE', name: 'Galata', category: 'quarter', lat: 51.36, lon: 12.37 }]);
+    expect(await findSpot('Galata', 'Leipzig', near)).toEqual({ lat: 51.36, lon: 12.37 });
+  });
+  it('does not take another town’s market square', async () => {
+    hits([{ type: 'PLACE', name: 'Marktplatz', category: 'square', lat: 51.38, lon: 12.5 }]);
+    expect(await findSpot('Marktplatz', 'Leipzig', near)).toBeNull();
+  });
+  it('only looks far away for trips out of town', async () => {
+    hits([{ type: 'PLACE', name: 'Giardini Pubblici', category: 'park', lat: 51.34, lon: 13.2 }]);
+    expect(await findSpot('Giardini Pubblici', 'Leipzig', near)).toBeNull();
+    expect(await findSpot('Giardini Pubblici', 'Leipzig', near, true)).toEqual({ lat: 51.34, lon: 13.2 });
+  });
+  it('picks the town itself for a trip, not a closer café named after it', async () => {
+    hits([{ type: 'PLACE', name: 'Quiosque Sintra', category: 'cafe_16', lat: 51.39, lon: 12.37 }, { type: 'PLACE', name: 'Sintra', category: 'town', lat: 51.34, lon: 12.7 }]);
+    expect(await findSpot('Sintra', 'Leipzig', near, true)).toEqual({ lat: 51.34, lon: 12.7 });
+  });
+  it('says it could not ask when the service is down', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 500 })));
+    expect(await findSpot('Somewhere', 'Leipzig', near)).toBeUndefined();
   });
 });
