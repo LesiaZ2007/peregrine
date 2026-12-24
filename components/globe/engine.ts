@@ -531,7 +531,14 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
       h.el.style.opacity = v ? '1' : '0';
       h.dot.setAttribute('transform', `translate(${x},${y})`);
       (h.dot as SVGElement).style.opacity = v ? '1' : '0';
-      return { x, y, v };
+      // the name moves above the dot when the lit photo sits just below it
+      let up = false;
+      if (hot && v && front(hot.p)) {
+        const [a, b] = scr(hot.p);
+        up = Math.abs(a - x) < (ph ? 70 : 100) && b >= y && b - y < (ph ? 80 : 120);
+      }
+      h.el.classList.toggle('up', up);
+      return { x, y, v, up };
     });
     const hub = hs[0];
 
@@ -556,7 +563,7 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
       for (let i = 0; i < q.length; i++) {
         const m = q[i];
         for (const h of hs) {
-          const dx = m.sx - h.x, dy = m.sy - (h.y + (ph ? 8 : 14));
+          const dx = m.sx - h.x, dy = m.sy - (h.y + (ph ? 8 : 14) * (h.up ? -1 : 1));
           const ox = wide(m.w, 70) - Math.abs(dx), oy = gy * 0.78 - Math.abs(dy);
           if (h.v && ox > 0 && oy > 0) { moved = true; if (ox < oy) m.sx += Math.sign(dx || 1) * ox * 0.5; else m.sy += Math.sign(dy || 1) * oy * 0.5; }
         }
@@ -570,6 +577,14 @@ export function createGlobe(box: HTMLElement, on: Events, startLook: Look): Glob
         }
       }
       if (!moved) break;
+    }
+    // the lit photo is bigger, so it steps clear of home by itself
+    if (hot && front(hot.p)) {
+      const far = ph ? 40 : 54;
+      for (const h of hs) {
+        if (!h.v || Math.abs(hot.sx - h.x) > (ph ? 60 : 80) || Math.abs(hot.sy - h.y) >= far) continue;
+        hot.sy = h.y + (hot.ty >= h.y ? far : -far);
+      }
     }
     const k = calm ? 1 : 1 - Math.exp(-dt * 14);
     for (const x of items) {
